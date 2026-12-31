@@ -1,0 +1,190 @@
+{
+  "spec_version": 1,
+  "suite": "control_plane_quota_and_legs_v2",
+  "vectors": [
+    {
+      "id": "5A_ime_free_relay_open_response",
+      "tier": "ime_free",
+      "message_type": "RelayOpenResponse",
+      "must_pass_manongime_deny_unknown_fields": true,
+      "json": {
+        "protocol_version": 2,
+        "transport": "udp",
+        "session_id": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+        "relay_id": "relay-1",
+        "ws_path": "",
+        "expires_at": "2026-12-30T01:00:10Z",
+        "expires_in_s": 10,
+        "max_frame_bytes": 2048,
+        "pair_timeout_s": 10,
+        "idle_timeout_s": 60,
+        "max_lifetime_s": 1800,
+        "udp_addr": "203.0.113.50:3478",
+        "udp_session_token_b64": "EBESExQVFhcYGRobHB0eHw",
+        "udp_binding_key_b64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+        "udp_max_payload_bytes": 1232,
+        "udp_idle_timeout_s": 60
+      }
+    },
+    {
+      "id": "5B_ime_free_signal_relay_invite",
+      "tier": "ime_free",
+      "message_type": "SignalRelayInvite",
+      "must_omit_all_rc_extension_fields": true,
+      "json": {
+        "type": "relay_invite",
+        "protocol_version": 2,
+        "transport": "udp",
+        "session_id": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+        "from_device_id": "11111111-2222-4333-8444-555555555555",
+        "relay_id": "relay-1",
+        "ws_path": "",
+        "expires_in_s": 10,
+        "sent_at": "2026-12-30T01:00:00Z",
+        "udp_addr": "203.0.113.50:3478",
+        "udp_session_token_b64": "kJGSk5SVlpeYmZqbnJ2enw",
+        "udp_binding_key_b64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+        "udp_max_payload_bytes": 1232,
+        "udp_idle_timeout_s": 60
+      }
+    },
+    {
+      "id": "5C_remote_control_relay_open_response",
+      "tier": "remote_control",
+      "message_type": "RelayOpenResponse",
+      "must_pass_manongime_deny_unknown_fields": false,
+      "role_secret_isolation": "caller_only",
+      "single_transport_mode": "udp",
+      "json": {
+        "protocol_version": 2,
+        "transport": "udp",
+        "session_id": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8",
+        "relay_id": "relay-1",
+        "ws_path": "",
+        "expires_at": "2026-12-30T01:00:10Z",
+        "expires_in_s": 10,
+        "max_frame_bytes": 2048,
+        "pair_timeout_s": 10,
+        "idle_timeout_s": 60,
+        "max_lifetime_s": 1800,
+        "udp_addr": "203.0.113.50:3478",
+        "udp_session_token_b64": "EBESExQVFhcYGRobHB0eHw",
+        "udp_binding_key_b64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+        "udp_max_payload_bytes": 1232,
+        "udp_idle_timeout_s": 60,
+        "tier": "remote_control",
+        "directional_rate_bytes_per_sec": 4194304,
+        "directional_burst_bytes": 1048576,
+        "daily_quota_bytes": 8589934592,
+        "hard_expire_unix_ms": 1798594200000,
+        "hard_expire_in_ms": 1800000,
+        "legs": [
+          {
+            "leg_id": 1,
+            "kind": "cnur_v2",
+            "relay_id": "relay-1",
+            "udp_addr": "203.0.113.50:3478",
+            "priority": 350,
+            "max_quic_mtu": 1200,
+            "directional_rate_bytes_per_sec": 4194304,
+            "directional_burst_bytes": 1048576,
+            "udp_session_token_b64": "EBESExQVFhcYGRobHB0eHw",
+            "udp_binding_key_b64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+            "hard_expire_unix_ms": 1798594200000,
+            "hard_expire_in_ms": 1800000
+          }
+        ]
+      }
+    },
+    {
+      "id": "5D_remote_control_signal_relay_invite",
+      "tier": "remote_control",
+      "message_type": "SignalRelayInvite",
+      "role_secret_isolation": "callee_only",
+      "single_transport_mode": "udp",
+      "json": {
+        "type": "relay_invite",
+        "protocol_version": 2,
+        "transport": "udp",
+        "session_id": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8",
+        "from_device_id": "11111111-2222-4333-8444-555555555555",
+        "relay_id": "relay-1",
+        "ws_path": "",
+        "expires_in_s": 10,
+        "sent_at": "2026-12-30T01:00:00Z",
+        "udp_addr": "203.0.113.50:3478",
+        "udp_session_token_b64": "kJGSk5SVlpeYmZqbnJ2enw",
+        "udp_binding_key_b64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+        "udp_max_payload_bytes": 1232,
+        "udp_idle_timeout_s": 60,
+        "tier": "remote_control",
+        "directional_rate_bytes_per_sec": 4194304,
+        "directional_burst_bytes": 1048576,
+        "daily_quota_bytes": 8589934592,
+        "hard_expire_unix_ms": 1798594200000,
+        "hard_expire_in_ms": 1800000,
+        "legs": [
+          {
+            "leg_id": 1,
+            "kind": "cnur_v2",
+            "relay_id": "relay-1",
+            "udp_addr": "203.0.113.50:3478",
+            "priority": 350,
+            "max_quic_mtu": 1200,
+            "directional_rate_bytes_per_sec": 4194304,
+            "directional_burst_bytes": 1048576,
+            "udp_session_token_b64": "kJGSk5SVlpeYmZqbnJ2enw",
+            "udp_binding_key_b64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+            "hard_expire_unix_ms": 1798594200000,
+            "hard_expire_in_ms": 1800000
+          }
+        ]
+      }
+    },
+    {
+      "id": "5E_remote_control_wss_fallback_relay_open_response",
+      "tier": "remote_control",
+      "message_type": "RelayOpenResponse",
+      "must_pass_manongime_deny_unknown_fields": false,
+      "single_transport_mode": "wss",
+      "json": {
+        "protocol_version": 2,
+        "transport": "wss",
+        "session_id": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8",
+        "relay_id": "relay-1",
+        "ws_path": "/api/v1/ime/relay?session=gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8",
+        "expires_at": "2026-12-30T01:00:10Z",
+        "expires_in_s": 10,
+        "max_frame_bytes": 2048,
+        "pair_timeout_s": 10,
+        "idle_timeout_s": 60,
+        "max_lifetime_s": 1800,
+        "udp_addr": "",
+        "udp_session_token_b64": "",
+        "udp_binding_key_b64": "",
+        "udp_max_payload_bytes": 0,
+        "udp_idle_timeout_s": 0,
+        "tier": "remote_control",
+        "directional_rate_bytes_per_sec": 4194304,
+        "directional_burst_bytes": 1048576,
+        "daily_quota_bytes": 8589934592,
+        "hard_expire_unix_ms": 1798594200000,
+        "hard_expire_in_ms": 1800000,
+        "legs": [
+          {
+            "leg_id": 1,
+            "kind": "relay_wss",
+            "relay_id": "relay-1",
+            "ws_path": "/api/v1/ime/relay?session=gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8",
+            "priority": 400,
+            "max_quic_mtu": 1200,
+            "directional_rate_bytes_per_sec": 4194304,
+            "directional_burst_bytes": 1048576,
+            "hard_expire_unix_ms": 1798594200000,
+            "hard_expire_in_ms": 1800000
+          }
+        ]
+      }
+    }
+  ]
+}

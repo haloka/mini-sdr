@@ -1,0 +1,164 @@
+{
+  "spec_version": 1,
+  "suite": "hid_datagram_snapshot_v1",
+  "vectors": [
+    {
+      "id": "4A_hid_keydown_and_rel_move_108b",
+      "valid": true,
+      "kind": "HidDatagram",
+      "fields": {
+        "channel_kind": 2,
+        "flags": 1,
+        "hdr_words": 6,
+        "stream_id": 16,
+        "boot_epoch_id": 2591767581,
+        "seq": 11,
+        "controller_mono_us": 500000000,
+        "echo_host_mono_us": 499985000,
+        "modifier_mask": 2,
+        "mouse_buttons_mask": 1,
+        "pointer_abs_x": 0,
+        "pointer_abs_y": 0,
+        "pressed_scancodes": [26, 225],
+        "history_batch_count": 2,
+        "batches": [
+          {
+            "batch_seq": 10,
+            "batch_age_ms": 8,
+            "events": [
+              { "kind": 1, "code": 26, "arg_x": 0, "arg_y": 0 }
+            ]
+          },
+          {
+            "batch_seq": 11,
+            "batch_age_ms": 0,
+            "events": [
+              { "kind": 3, "code": 0, "arg_x": 12, "arg_y": -5 }
+            ]
+          }
+        ]
+      },
+      "wire_hex": "53440102010600109a7b3c1d0000000b0000000000000000000000001dcd6500000000001dcd2a68020100000000000000040000000000000000000000000000000000000000000000000200000002000000000a00080100011a000000000000000b000001000300000cfffb"
+    },
+    {
+      "id": "4B_hid_held_key_40ms_heartbeat_80b",
+      "valid": true,
+      "kind": "HidDatagram",
+      "description": "40ms held-key heartbeat keeps seq=11 with higher controller_mono_us; receiver MUST refresh watchdog without batch-dedup dropping packet",
+      "fields": {
+        "channel_kind": 2,
+        "flags": 9,
+        "hdr_words": 6,
+        "stream_id": 16,
+        "boot_epoch_id": 2591767581,
+        "seq": 11,
+        "controller_mono_us": 500040000,
+        "echo_host_mono_us": 500025000,
+        "modifier_mask": 2,
+        "mouse_buttons_mask": 1,
+        "pointer_abs_x": 0,
+        "pointer_abs_y": 0,
+        "pressed_scancodes": [26, 225],
+        "history_batch_count": 0,
+        "batches": []
+      },
+      "wire_hex": "53440102090600109a7b3c1d0000000b0000000000000000000000001dce0140000000001dcdc6a802010000000000000004000000000000000000000000000000000000000000000000020000000000"
+    },
+    {
+      "id": "4C_hid_abs_pointer_u16_max_94b",
+      "valid": true,
+      "kind": "HidDatagram",
+      "description": "FLAG_HID_HAS_ABS_POINTER (0x10) allows unsigned u16 bottom-right corner 65535 without sentinel collision",
+      "fields": {
+        "channel_kind": 2,
+        "flags": 17,
+        "hdr_words": 6,
+        "stream_id": 16,
+        "boot_epoch_id": 2591767581,
+        "seq": 12,
+        "controller_mono_us": 500048000,
+        "echo_host_mono_us": 500033000,
+        "modifier_mask": 0,
+        "mouse_buttons_mask": 0,
+        "pointer_abs_x": 65535,
+        "pointer_abs_y": 32768,
+        "pressed_scancodes": [],
+        "history_batch_count": 1,
+        "batches": [
+          {
+            "batch_seq": 12,
+            "batch_age_ms": 0,
+            "events": [
+              { "kind": 4, "code": 0, "arg_x_u16": 65535, "arg_y_u16": 32768 }
+            ]
+          }
+        ]
+      },
+      "wire_hex": "53440102110600109a7b3c1d0000000c0000000000000000000000001dce2080000000001dcde5e80000ffff8000000000000000000000000000000000000000000000000000000000000000000001000000000c000001000400ffff8000"
+    },
+    {
+      "id": "4D_negative_modifier_bitmap_mismatch",
+      "valid": false,
+      "kind": "HidDatagram",
+      "description": "modifier_mask=0x01 disagrees with pressed_keys_bitmap[28]=0x02; decoder must reject entire datagram",
+      "expected_error": "ModifierBitmapMismatch",
+      "wire_hex": "53440102090600109a7b3c1d0000000b0000000000000000000000001dce0140000000001dcdc6a801010000000000000004000000000000000000000000000000000000000000000000020000000000"
+    },
+    {
+      "id": "4E_host_telemetry_pong_60b",
+      "valid": true,
+      "kind": "HostTelemetryPongDatagram",
+      "description": "60B SACK Pong: batches 1..=9 and 11 received while batch 10 is missing => highest_applied_hid_seq=11, contiguous_applied_seq=9, applied_batch_bitmap_64=0x07FD (bit 1 unset)",
+      "fields": {
+        "channel_kind": 7,
+        "flags": 8,
+        "hdr_words": 6,
+        "stream_id": 16,
+        "echoed_boot_epoch_id": 2591767581,
+        "highest_applied_hid_seq": 11,
+        "echo_controller_mono_us": 500000000,
+        "host_mono_us": 500012000,
+        "applied_batch_bitmap_64": 2045,
+        "contiguous_applied_seq": 9,
+        "last_sent_idr_frame_id": 42,
+        "host_state_flags": 1,
+        "reserved_zero": 0,
+        "crc_coverage": "bytes[0..58]",
+        "crc16_hex": "37c1"
+      },
+      "wire_hex": "53440107080600109a7b3c1d0000000b0000000000000000000000001dcd6500000000001dcd93e000000000000007fd000000090000002a010037c1"
+    },
+    {
+      "id": "4F_hid_retransmit_older_discrete_batch_94b",
+      "valid": true,
+      "kind": "HidDatagram",
+      "description": "Retransmission of unacked discrete batch_seq=10 (age=16ms) after move batch 11 expired: last_batch.batch_seq (10) < app_hdr.seq (11) MUST pass decoding",
+      "fields": {
+        "channel_kind": 2,
+        "flags": 1,
+        "hdr_words": 6,
+        "stream_id": 16,
+        "boot_epoch_id": 2591767581,
+        "seq": 11,
+        "controller_mono_us": 500008000,
+        "echo_host_mono_us": 499993000,
+        "modifier_mask": 2,
+        "mouse_buttons_mask": 1,
+        "pointer_abs_x": 0,
+        "pointer_abs_y": 0,
+        "pressed_scancodes": [26, 225],
+        "history_batch_count": 1,
+        "batches": [
+          {
+            "batch_seq": 10,
+            "batch_age_ms": 16,
+            "events": [
+              { "kind": 1, "code": 26, "arg_x": 0, "arg_y": 0 }
+            ]
+          }
+        ]
+      },
+      "wire_hex": "53440102010600109a7b3c1d0000000b0000000000000000000000001dcd8440000000001dcd49a8020100000000000000040000000000000000000000000000000000000000000000000200000001000000000a00100100011a00000000"
+    }
+  ]
+}

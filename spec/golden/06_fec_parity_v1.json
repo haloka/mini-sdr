@@ -1,0 +1,199 @@
+{
+  "spec_version": 1,
+  "suite": "fec_parity_v1",
+  "field": "GF(2^8)",
+  "primitive_polynomial_hex": "0x11d",
+  "generator": 2,
+  "matrix_construction": "systematic_cauchy_gf256_inv((k + p) ^ j)",
+  "virtual_row_prefix_layout": "flags:u8 || reserved_zero:u8 || actual_payload_len:u16_be || frame_id:u32_be || seq:u32_be (12B)",
+  "parity_wire_layout": "SdrAppFrameHeaderV1(24B) || FecParitySubheaderV1(4B) || parity_row(12 + S bytes)",
+  "vectors": [
+    {
+      "id": "6A_rs_k4_m2_heterogeneous_burst_encode_and_erasure_recovery",
+      "valid": true,
+      "k": 4,
+      "m": 2,
+      "n": 6,
+      "stream_id": 16,
+      "fec_group_id": 101,
+      "protected_channel_kind": 3,
+      "source_symbol_payload_len": 16,
+      "cauchy_generator_rows_hex": [
+        "47a77aba",
+        "a747ba7a"
+      ],
+      "source_packets_wire_hex": [
+        "5344010304060010000023290000000a00000065040600000102030405060708",
+        "5344010304060010000023290000000b00000065040600011112131415161718191a1b1c",
+        "5344010304060010000023290000000c0000006504060002212223242526",
+        "5344010304060010000023290000000d00000065040600033132333435363738393a3b3c3d3e3f40"
+      ],
+      "parity_packets_wire_hex": [
+        "534401060406001000002329000000640000006504060004030000108000009b00001449000000fac8a88868482888f9e6c1dc8f60b309a1",
+        "534401060406001000002329000000650000006504060005030000108000001a00001449000000daf292b2527212eda8c483be0d70fe84eb"
+      ],
+      "erasure_test": {
+        "erased_source_indices": [
+          1,
+          3
+        ],
+        "surviving_source_indices": [
+          0,
+          2
+        ],
+        "used_parity_row_indices": [
+          0,
+          1
+        ],
+        "expected_recovered_source_1_wire_hex": "5344010304060010000023290000000b00000065040600011112131415161718191a1b1c",
+        "expected_recovered_source_3_wire_hex": "5344010304060010000023290000000d00000065040600033132333435363738393a3b3c3d3e3f40"
+      }
+    },
+    {
+      "id": "6B_rs_k8_m3_video_shard_and_incremental_harq_row4",
+      "valid": true,
+      "k": 8,
+      "m": 3,
+      "n": 11,
+      "stream_id": 1,
+      "fec_group_id": 402,
+      "protected_channel_kind": 1,
+      "total_frame_shards": 8,
+      "source_symbol_payload_len": 32,
+      "cauchy_generator_rows_hex": [
+        "ad9ddd983daa5d96",
+        "9dad98ddaa3d965d",
+        "dd98ad9d5d963daa",
+        "98dd9dad965daa3d"
+      ],
+      "source_packets_wire_hex": [
+        "53440101050600010000004d0008000000000192080b00005a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0ed",
+        "53440101050600010000004d0008000100000192080b00017f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf80512",
+        "53440101050600010000004d0008000200000192080b0002a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a37",
+        "53440101050600010000004d0008000300000192080b0003c9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c",
+        "53440101050600010000004d0008000400000192080b0004eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a677481",
+        "53440101050600010000004d0008000500000192080b000513202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6",
+        "53440101050600010000004d0008000600000192080b00063845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becb",
+        "53440101070600010000004d0008000700000192080b00075d6a7784919eabb8c5d2dfecf90613202d3a4754"
+      ],
+      "initial_parity_packets_wire_hex": [
+        "53440106040600010000004d000001f400000192080b000801000020bc0000890000004a0055005530535f1873dfba882174adcffe0d8492b5f085bccbe7d60d565a21b43fb2d5a0",
+        "53440106040600010000004d000001f500000192080b000901000020370000f60000004a0055007cfded51d9d49229d8afca645a08975550229e5af251046682ff4c04e5d09e8136",
+        "53440106040600010000004d000001f600000192080b000a01000020c400004d0000004a005500074a3d31f5c74740c62be0258aca999d0ee4a124fddd44cd71fdf88d9c22a9dbde"
+      ],
+      "incremental_harq_row3_wire_hex": "53440106040600010000004d000001f700000192080c000b01000020f70000b90000004a0055002e56e92245bee1b3f56dfed0757dc1c46846416619454586c788c98e333f1044dd",
+      "erasure_test_3_losses": {
+        "erased_source_indices": [
+          0,
+          3,
+          7
+        ],
+        "expected_recovered_source_7_wire_hex": "53440101070600010000004d0008000700000192080b00075d6a7784919eabb8c5d2dfecf90613202d3a4754"
+      },
+      "erasure_test_4_losses_with_harq": {
+        "erased_source_indices": [
+          0,
+          2,
+          5,
+          7
+        ],
+        "expected_recovered_source_5_wire_hex": "53440101050600010000004d0008000500000192080b000513202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6"
+      }
+    },
+    {
+      "id": "6C_zero_loss_tier0_zero_overhead_invariant",
+      "valid": true,
+      "mode": "tier0_zero_overhead",
+      "observed_loss_ppm": 0,
+      "observed_max_burst_erasures": 0,
+      "expected_tier": "Off",
+      "expected_k": 0,
+      "expected_m": 0,
+      "expected_parity_bytes_emitted": 0,
+      "sample_unmodified_source_hdr_24b_hex": "53440101030600010000002a000000000000000000000000"
+    },
+    {
+      "id": "6D_negative_parity_without_fec_flag",
+      "valid": false,
+      "decoder": "FecParityPacketV1::decode",
+      "expected_error": "InvalidFecFields",
+      "wire_hex": "53440106000600010000004d0000000100000192040600040100001000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "6E_negative_nonzero_subheader_reserved_byte",
+      "valid": false,
+      "decoder": "FecParityPacketV1::decode",
+      "expected_error": "NonZeroReserved",
+      "wire_hex": "53440106040600010000004d0000000100000192040600040101001000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "6F_negative_parity_symbol_idx_in_source_range",
+      "valid": false,
+      "decoder": "FecParityPacketV1::decode",
+      "note": "24B SdrAppFrameHeaderV1::decode alone permits symbol_idx < fec_k for Golden 02:2B compatibility; full FecParityPacketV1::decode strictly rejects symbol_idx < fec_k",
+      "expected_error": "InvalidFecFields",
+      "wire_hex": "53440106040600010000004d0000000100000192040600020100001000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "6G_negative_parity_wire_length_mismatch",
+      "valid": false,
+      "decoder": "FecParityPacketV1::decode",
+      "expected_error": "InvalidPayloadLen",
+      "wire_hex": "534401060406001000002329000000640000006504060004030000108000009b00001449000000fac8a88868482888f9e6c1dc8f"
+    },
+    {
+      "id": "6H_video_shard_out_of_order_reassembly_missing_shard0",
+      "valid": true,
+      "frame_id": 88,
+      "total_shards": 3,
+      "fec_group_id": 880,
+      "k": 3,
+      "m": 1,
+      "source_symbol_payload_len": 36,
+      "arrival_order": [
+        "shard_2",
+        "parity_0",
+        "shard_1"
+      ],
+      "erased_shard_index": 0,
+      "shard_packets_wire_hex": [
+        "53440101050600010000005800030000000003700304000000000000000d6d80000000480000005807800438ff19fc85335c85aed70029527ba4cdf6",
+        "5344010105060001000000580003000100000370030400011f48719ac3ec153e6790b9e20b345d86afd8012a537ca5cef72049729bc4ed163f6891ba",
+        "534401010706000100000058000300020000037003040002e30c355e87b0d9022b547da6cff8214a739cc5ee17406992"
+      ],
+      "parity_0_wire_hex": "534401060406000100000058000002bc00000370030400030100002488000016000000b7008d008c6228831368368d96961cafef44e281ca5c7bbc18e582e17de42422a88e6214ceb8a3760f",
+      "expected_reassembled_video_frame_120b_hex": "53440101030600010000005800000000000000000000000000000000000d6d80000000480000005807800438ff19fc85335c85aed70029527ba4cdf61f48719ac3ec153e6790b9e20b345d86afd8012a537ca5cef72049729bc4ed163f6891bae30c355e87b0d9022b547da6cff8214a739cc5ee17406992",
+      "expected_header_crc16_hex": "0xfc85"
+    },
+    {
+      "id": "6I_video_feedback_harq_extra_parity_req_40b",
+      "valid": true,
+      "kind": "VideoFeedbackDatagram",
+      "staggered_offsets_ms": [
+        0,
+        8,
+        16
+      ],
+      "idempotency_rule": "All 3 staggered copies within one HARQ round MUST be byte-identical (reusing seq=17); Host services (fec_group_id=402, seq=17) AT MOST ONCE",
+      "fields": {
+        "channel_kind": 9,
+        "flags": 0,
+        "stream_id": 1,
+        "last_decoded_frame_id": 76,
+        "seq": 17,
+        "controller_mono_us": 915000,
+        "fec_group_id": 402,
+        "feedback_kind": 3,
+        "needed_symbols": 4,
+        "header_crc16_hex": "0x15c4"
+      },
+      "wire_40b_hex": "53440109000600010000004c00000011000000000000000000000000000df63800000192030415c4",
+      "staggered_retransmit_copies_wire_40b_hex": [
+        "53440109000600010000004c00000011000000000000000000000000000df63800000192030415c4",
+        "53440109000600010000004c00000011000000000000000000000000000df63800000192030415c4",
+        "53440109000600010000004c00000011000000000000000000000000000df63800000192030415c4"
+      ],
+      "expected_host_serviced_rounds": 1
+    }
+  ]
+}

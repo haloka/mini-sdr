@@ -1,0 +1,71 @@
+{
+  "spec_version": 1,
+  "suite": "video_uni_stream_v1",
+  "crc_algorithm": "CRC-16/CCITT-FALSE (poly=0x1021, init=0xFFFF, xorout=0x0000)",
+  "crc_coverage": "bytes[0..46] for VideoUniStream (0x01); bytes[0..38] for VideoFeedbackDatagram (0x09)",
+  "vectors": [
+    {
+      "id": "3A_video_idr_stream_64b",
+      "valid": true,
+      "kind": "VideoUniStream",
+      "app_header_24b_hex": "53440101030600010000002a000000000000000000000000",
+      "meta": {
+        "capture_mono_us": 1735516800123456,
+        "payload_len": 16,
+        "ref_frame_id": 42,
+        "width": 1920,
+        "height": 1080,
+        "codec_id": 1,
+        "deadline_2ms": 25,
+        "effective_deadline_ms": 50,
+        "crc_coverage": "bytes[0..46]",
+        "header_crc16_hex": "331d"
+      },
+      "payload_16b_hex": "0000000167640028acd940780227e5c0",
+      "full_wire_hex": "53440101030600010000002a00000000000000000000000000062a717e5f8240000000100000002a078004380119331d0000000167640028acd940780227e5c0"
+    },
+    {
+      "id": "3B_negative_tampered_app_hdr_frame_id",
+      "valid": false,
+      "kind": "VideoUniStream",
+      "description": "frame_id mutated 42->43 in bytes[8..12] without updating CRC proves CRC covers bytes[0..46]",
+      "expected_error": "HeaderCrcMismatch",
+      "full_wire_hex": "53440101030600010000002b00000000000000000000000000062a717e5f8240000000100000002a078004380119331d0000000167640028acd940780227e5c0"
+    },
+    {
+      "id": "3C_negative_zero_width",
+      "valid": false,
+      "kind": "VideoUniStream",
+      "description": "Valid CRC d98c over bytes[0..46] with width==0 must fail closed",
+      "expected_error": "InvalidDimensions",
+      "full_wire_hex": "53440101030600010000002a00000000000000000000000000062a717e5f8240000000100000002a000004380119d98c0000000167640028acd940780227e5c0"
+    },
+    {
+      "id": "3D_negative_zero_deadline",
+      "valid": false,
+      "kind": "VideoUniStream",
+      "description": "Valid CRC b005 over bytes[0..46] with deadline_2ms==0 must fail closed",
+      "expected_error": "InvalidDeadline",
+      "full_wire_hex": "53440101030600010000002a00000000000000000000000000062a717e5f8240000000100000002a078004380100b0050000000167640028acd940780227e5c0"
+    },
+    {
+      "id": "3E_video_feedback_pli_40b",
+      "valid": true,
+      "kind": "VideoFeedbackDatagram",
+      "fields": {
+        "channel_kind": 9,
+        "flags": 0,
+        "stream_id": 1,
+        "last_decoded_frame_id": 42,
+        "seq": 1,
+        "controller_mono_us": 500200000,
+        "broken_or_acked_frame_id": 43,
+        "feedback_kind": 1,
+        "reserved_zero": 0,
+        "crc_coverage": "bytes[0..38]",
+        "crc16_hex": "fb56"
+      },
+      "full_wire_hex": "53440109000600010000002a000000010000000000000000000000001dd072400000002b0100fb56"
+    }
+  ]
+}

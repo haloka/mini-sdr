@@ -1,0 +1,64 @@
+[workspace]
+members = [
+    "crates/sdr-wire",
+    "crates/sdr-fec",
+    "crates/sdr-crypto",
+    "crates/sdr-orchestrator",
+    "crates/sdr-udp-relay",
+    "crates/sdr-quic",
+    "crates/sdr-media-rc",
+    "crates/sdr-netem",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+publish = false
+
+[workspace.dependencies]
+aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
+base64 = { version = "0.22" }
+bytes = "1"
+clap = { version = "4", features = ["derive"] }
+quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+quinn-proto = { version = "0.11.19", default-features = false }
+rand = "0.10"
+rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "aws_lc_rs", "pem"] }
+rustls = { version = "0.23.47", default-features = false, features = ["aws_lc_rs", "std", "prefer-post-quantum"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1" }
+socket2 = "0.6"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "time", "sync", "macros", "io-util", "process"] }
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
+
+sdr-wire = { path = "crates/sdr-wire" }
+sdr-fec = { path = "crates/sdr-fec" }
+sdr-crypto = { path = "crates/sdr-crypto" }
+sdr-orchestrator = { path = "crates/sdr-orchestrator" }
+sdr-udp-relay = { path = "crates/sdr-udp-relay" }
+sdr-quic = { path = "crates/sdr-quic" }
+sdr-media-rc = { path = "crates/sdr-media-rc" }
+sdr-netem = { path = "crates/sdr-netem" }
+
+[profile.dev]
+debug = 0
+strip = "debuginfo"
+
+[profile.dev.package."*"]
+debug = 0
+
+[profile.test]
+debug = 0
+strip = "debuginfo"
+
+[profile.release]
+debug = 0
+strip = "symbols"
+
+[profile.bench]
+debug = 0
+strip = "debuginfo"

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Control Plane Quota and Legs v2 Golden Vectors",
+  "type": "object",
+  "required": ["spec_version", "suite", "vectors"],
+  "properties": {
+    "spec_version": { "const": 1 },
+    "suite": { "const": "control_plane_quota_and_legs_v2" },
+    "vectors": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["id", "tier", "message_type", "json"]
+      }
+    }
+  }
+}

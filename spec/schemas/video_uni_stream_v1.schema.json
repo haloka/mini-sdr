@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Video UniStream and Feedback PLI Golden Vectors",
+  "type": "object",
+  "required": ["spec_version", "suite", "crc_algorithm", "crc_coverage", "vectors"],
+  "properties": {
+    "spec_version": { "const": 1 },
+    "suite": { "const": "video_uni_stream_v1" },
+    "vectors": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["id", "valid", "kind", "full_wire_hex"]
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SdrAppFrameHeaderV1 Golden Vectors",
+  "type": "object",
+  "required": ["spec_version", "suite", "vectors"],
+  "properties": {
+    "spec_version": { "const": 1 },
+    "suite": { "const": "app_frame_header_v1" },
+    "vectors": {
+      "type": "array",
+      "minItems": 7,
+      "items": {
+        "type": "object",
+        "required": ["id", "valid"]
+      }
+    }
+  }
+}

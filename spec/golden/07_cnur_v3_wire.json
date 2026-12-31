@@ -1,0 +1,351 @@
+{
+  "spec_version": 1,
+  "suite": "cnur_v3_wire",
+  "data_header_bytes": 20,
+  "replay_window_bits": 2048,
+  "max_quic_payload_bytes": 1200,
+  "max_udp_wire_bytes": 1220,
+  "ctrl_tail_padding_range_bytes": [
+    0,
+    24
+  ],
+  "ctrl_btag_obfuscation": "wire_btag8 = btag8 ^ BLAKE2s-64(relay_obf_key32, 'cnur3-obf\\0' || pkt[8..20])",
+  "ipv6_1280_net_margin_bytes": 12,
+  "billing_overhead_bytes": 62,
+  "kdf": "HMAC-SHA256(K_role, label_ascii_nul || T_role_8b)",
+  "whitening_cipher": "RFC8439-ChaCha20 (nonce = T_role_8b || seq_u32_be, counter = 1 for DATA, 0 for CTRL)",
+  "mac_algorithm": "RFC7693-BLAKE2s (key = 32B, tag = 8B; header_mask = 12B over tag)",
+  "vectors": [
+    {
+      "id": "7A_cnur_v3_control_handshake_4way_whitened",
+      "valid": true,
+      "caller_token_8b_hex": "1011121314151617",
+      "caller_key_32b_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "cookie_secret_32b_hex": "505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+      "relay_obf_key_32b_hex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+      "client_ip": "203.0.113.10",
+      "client_port": 45001,
+      "bucket_30s": 59952000,
+      "rebind_seq": 1,
+      "derived_subkeys": {
+        "c2r_pay": "7d8fae4e8ba36f0f68e29d3ec38a540ed28864fbcf0765ef74a0a0b54e766546",
+        "c2r_mac": "1016ba32c822ea845f90c0fb13a9c280523a0612e6c65190a15060f521d2f0b3",
+        "c2r_hdr": "41dbb2e6c1532325d44534d3fdbea7346aea295d108fc47a1f33822faf25698f",
+        "r2c_pay": "6c1b759cf5d30c7abe5eb3f37c9d5e0cb81d0562194e7acd1f84a61c4365c3d5",
+        "r2c_mac": "964cae2792b8f943e2bfc8ec4aa0aef8b57165ba89da133f6c5b6d05d11690cd",
+        "r2c_hdr": "7ec1a166c453a409a590540e0339ecb67b6ad62f4998b7d1e47d501d83c96dc6",
+        "btag": "dd0372985e6b75342a24f221165f4b80128a2ce5abd4efa76b9dbddc1aca32d3"
+      },
+      "expected_canonical_bind_tag_8b_hex": "7c2429c827fa1da2",
+      "expected_req_wire_bind_tag_8b_hex": "b9d14dedb6e8d56b",
+      "expected_conf_wire_bind_tag_8b_hex": "0ab87ca005a50c83",
+      "expected_cookie_24b_hex": "a8f678f8a2845a12862181b63c823e7dacdfc629eb46e103",
+      "req_nonce_16b_hex": "303132333435363738393a3b3c3d3e3f",
+      "req_pad_1b_hex": "70",
+      "req_pad_20b_hex": "7172737475767778797a7b7c7d7e7f8081828384",
+      "req_tail_pad_7b_hex": "a1a2a3a4a5a6a7",
+      "expected_bind_req_71b_hex": "b9d14dedb6e8d56b303132333435363738393a3b3c3d3e3fd5841dcd7563ab878068a951cacb7cfef70e513c9c0d791168a049b2e359ead469d55e17be53c0aac0084a0b57dba5",
+      "chal_srv_nonce_12b_hex": "4142434445464748494a4b4c",
+      "chal_pad_1b_hex": "d1",
+      "chal_tail_pad_5b_hex": "b1b2b3b4b5",
+      "expected_bind_challenge_69b_hex": "4142434445464748494a4b4cb4bb6e9e08af796583cc87681ba7699074fda2847b8b39ffcd644fcf71f3ecb342855a6495b70e5444625a083256dd3286fd95552b99678914",
+      "conf_cli_nonce_12b_hex": "6162636465666768696a6b6c",
+      "conf_pad_1b_hex": "e1",
+      "conf_pad_8b_hex": "e3e4e5e6e7e8e9ea",
+      "conf_tail_pad_11b_hex": "c1c2c3c4c5c6c7c8c9cacb",
+      "expected_bind_confirm_99b_hex": "0ab87ca005a50c836162636465666768696a6b6c5090e7c720faee0b0492261ab7a16dd7a9a4bf1196a6c2e03e0db64c2862c4e575916d6e812e412096c1b728b4c4a0f8e2db042f00096a0c82f08e91c4a115b03203195a31673d6bf826fa97dfc94c",
+      "ack_srv_nonce_12b_hex": "7172737475767778797a7b7c",
+      "ack_flags_u8": 1,
+      "ack_pad_8b_hex": "f2f3f4f5f6f7f8f9",
+      "ack_tail_pad_6b_hex": "d5d6d7d8d9da",
+      "expected_bind_ack_54b_hex": "7172737475767778797a7b7c0069bdd0007f5a2b9037d59e442137a0abd69b2cc82f5d201752a584108e25e98f47cca86215b9472977",
+      "expected_bind_req_88b_p24_wire_hex": "73cd79bec7d9346e9192939495969798999a9b9c9d9e9fa0c49acc6e7c7747f476280faadbafb28947517c0aea52708f833c81b40a2c513d08fb718cbf39d3d1c109e53ed3efcfe454e4f1ad1fd3e08028be341477e78e33",
+      "expected_bind_confirm_88b_p0_wire_hex": "5995ccb466b955c2a1a2a3a4a5a6a7a8a9aaabac299fcc6960c0825b495fe94d8dcc236d824936673cce151c1be9f2f0d64462323b8565c5330729198172b9f29749a6b6bab585ef0dbec910ad497585533744f89822ba43"
+    },
+    {
+      "id": "7B_cnur_v3_data_20b_hdr_c2r_and_r2c_relay_rewrite",
+      "valid": true,
+      "caller_token_8b_hex": "1011121314151617",
+      "caller_key_32b_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "callee_token_8b_hex": "9091929394959697",
+      "callee_key_32b_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "sample_quic_payload_16b_hex": "c30000000108aabbccddeeff1122dead",
+      "c2r_seq_1": 1,
+      "expected_c2r_seq1_wire_36b_hex": "8a69099257a7293c34b7c0760fdeb19b96394491b55af05ed49856938c01fa7ef10a9214",
+      "c2r_seq_2": 2,
+      "expected_c2r_seq2_wire_36b_hex": "bf1d9c72a51bba353e52bab9a799ab4f86afdffa17340109e5d51c03fb58310f526578b5",
+      "r2c_out_seq_1": 1,
+      "expected_r2c_seq1_wire_36b_hex": "24c2d351158efc342e77e040eb593b837365090b4b56c6c53cb0dd94d4f7a798b450232d",
+      "expected_billed_bytes": 98
+    },
+    {
+      "id": "7C_cnur_v3_mtu_boundary_1200b_payload_1220b_wire",
+      "valid": true,
+      "caller_token_8b_hex": "1011121314151617",
+      "caller_key_32b_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "seq_u32": 42,
+      "quic_payload_1200b_hex": "a5ee3780c9125ba4ed367fc8115aa3ec357ec71059a2eb347dc60f58a1ea337cc50e57a0e9327bc40d569fe8317ac30c559ee73079c20b549de62f78c10a539ce52e77c009529be42d76bf08519ae32c75be075099e22b74bd064f98e12a73bc054e97e02972bb044d96df2871ba034c95de2770b9024b94dd266fb8014a93dc256eb7004992db246db6ff4891da236cb5fe4790d9226bb4fd468fd8216ab3fc458ed72069b2fb448dd61f68b1fa438cd51e67b0f9428bd41d66aff8418ad31c65aef74089d21b64adf63f88d11a63acf53e87d01962abf43d86cf1861aaf33c85ce1760a9f23b84cd165fa8f13a83cc155ea7f03982cb145da6ef3881ca135ca5ee3780c9125ba4ed367fc8115aa3ec357ec71059a2eb347dc60f58a1ea337cc50e57a0e9327bc40d569fe8317ac30c559ee73079c20b549de62f78c10a539ce52e77c009529be42d76bf08519ae32c75be075099e22b74bd064f98e12a73bc054e97e02972bb044d96df2871ba034c95de2770b9024b94dd266fb8014a93dc256eb7004992db246db6ff4891da236cb5fe4790d9226bb4fd468fd8216ab3fc458ed72069b2fb448dd61f68b1fa438cd51e67b0f9428bd41d66aff8418ad31c65aef74089d21b64adf63f88d11a63acf53e87d01962abf43d86cf1861aaf33c85ce1760a9f23b84cd165fa8f13a83cc155ea7f03982cb145da6ef3881ca135ca5ee3780c9125ba4ed367fc8115aa3ec357ec71059a2eb347dc60f58a1ea337cc50e57a0e9327bc40d569fe8317ac30c559ee73079c20b549de62f78c10a539ce52e77c009529be42d76bf08519ae32c75be075099e22b74bd064f98e12a73bc054e97e02972bb044d96df2871ba034c95de2770b9024b94dd266fb8014a93dc256eb7004992db246db6ff4891da236cb5fe4790d9226bb4fd468fd8216ab3fc458ed72069b2fb448dd61f68b1fa438cd51e67b0f9428bd41d66aff8418ad31c65aef74089d21b64adf63f88d11a63acf53e87d01962abf43d86cf1861aaf33c85ce1760a9f23b84cd165fa8f13a83cc155ea7f03982cb145da6ef3881ca135ca5ee3780c9125ba4ed367fc8115aa3ec357ec71059a2eb347dc60f58a1ea337cc50e57a0e9327bc40d569fe8317ac30c559ee73079c20b549de62f78c10a539ce52e77c009529be42d76bf08519ae32c75be075099e22b74bd064f98e12a73bc054e97e02972bb044d96df2871ba034c95de2770b9024b94dd266fb8014a93dc256eb7004992db246db6ff4891da236cb5fe4790d9226bb4fd468fd8216ab3fc458ed72069b2fb448dd61f68b1fa438cd51e67b0f9428bd41d66aff8418ad31c65aef74089d21b64adf63f88d11a63acf53e87d01962abf43d86cf1861aaf33c85ce1760a9f23b84cd165fa8f13a83cc155ea7f03982cb145da6ef3881ca135ca5ee3780c9125ba4ed367fc8115aa3ec357ec71059a2eb347dc60f58a1ea337cc50e57a0e9327bc40d569fe8317ac30c559ee73079c20b549de62f78c10a539ce52e77c009529be42d76bf08519ae32c75be075099e22b74bd064f98e12a73bc054e97e02972bb044d96df2871ba034c95de2770b9024b94dd266fb8014a93dc256eb7004992db246db6ff4891da236cb5fe4790d9226bb4fd468fd8216ab3fc458ed72069b2fb448dd61f68b1fa438c",
+      "expected_c2r_wire_1220b_hex": "31934020cb03741e07ba2c496573de7187f6f17a92e016c2ea0052104d0bc1cfffa71ab1739e700f286ea2b2e3e5017ab09f9bf429e7b6d443972e458e20de97a99fdaf3c66b58abe728f7964fb2191c676a46e43dbc6181d12e5de31200d99b6099e8f8de30094e8e2ec517fb80dcdea9ec6d067b53eef79a2475ffb1e3cbfd501ee742ab5ff06780a745f34bd11f8e4671a57485633d180db9cc707b0df0da874dcb6df0359ca0129210bfee328cfdb51a8678a137be2c4eb7d3d1724aa3e7593487f4712b8103bb8d37480520d68705ff4fa8f22fb67d98db6d7db6926d0577f56298994d36b730f68c9d596d25317cf52ff24dceca306b77b8103e5ca1857a60205163b25c9d32e76dd145955ca1d7b84074227e7fb6f7b33dc4d303713bd5294ef2f7f9379ed30103d8b6a054a493ccc970ff099f46d6a34056880c21058a8c99a79226ff2815d6089b834e47402b9e462d7e316d8d50286982cdd592d350719a83aa5936d6b2f1fb9ed6985d6fabc61fa20273bad36a68c7e62c6ce6a9ddd84cebce81f9e8dca0d247336fe84567ccd0194692a8eeed1c6522af46404600333db82fa65c1b9c3ad1e90d1b93b44e71effc235feca65fc60d364d497f60dd3d2c4f4ff747b32b6476c0a16854f83f644a704866cf2235328dcfc3213e803f483f54022c2c2751801323426a3138e471461f20d5175dbef014b3712bf706a5c2891673780b76200139cac79aad34a811825bb32765ef56e1ce7be0d30301e7c7ee63f629fd823a0e60a54af1eeeb1dc8181c602ec1f69b43a8cf4ebdd8f276fa8309fead386bb6c91a0edc7340a6319fc9a696d71011ffd21bf56b547bbed1f49cde581443f112d46539d8676718af67a5f6e6d73c521d5bf75932c30e9272338d3ef381bd4557090385825cd100e94b98633e1164130308a0a45d190408c63adbae02ecd4c63ceba3bf7c645193d3312d69df1a576caa88de3ed1ca0bbd70be29c04e57773cfdbf1b2a5abeae18ce656f97ba24b937302e1580c209e86bfcba5edbe63f861eeec2cce72a4da0355df827c38bdc9de88e154c2e2c88ab6a70c8b427cdd2fc0bfc0e512660ad014ba0ea9d127334fd546ddd56a98ac39bbcd1bfe95b2d3e7a64e73b6856697085cade8183f4be4adbb555ba028c149eccb702bb6b64bc12659776a7c570cf356dc8eed7bc099056cc15980585320bf6ae3a7dc9000d5c2150301cf52ced762bf8a28116c21856eab9ed3787647dc4166c55091d0e5b5ba1c864ec0605dae51cbb44f3b406911eb9e91e037449c750dd201923cc66df43ccbbbdd65230237167fbabd052468ec3eb17b3d4a91fc6ebcab633f0cd912f0a1a2f4cc3ebaba0a45e07433bf7b564c16d5a6f664a7174133d18b8d19e24649db8ea8aae3d09b1e2a561cbd194db5f68d798610360ad84716ddb87c371251a64ad6f4b06ffbd597587a93158990d6d1709f7cba5b71f96301e8eec6410687fd170d6e3dc789c67d63bf82484f881bd8e0d6caa41bc05cb0bbd5f8fa059f30abdd8cf55c1c282ac0be63e99e24aed5b317e0d1ae8e1e35c2751804aacab21b21b507a4f7a29b72ff5e5dd85a7c1adee2377b197832bc78f0e3a91ea05d052c33e1d3f4f7cd5adc4a47bee11d62a33622757cb45d00dd8d83108088d8c92da43543f3c660659de35d3cba80e057dd68a5eff967155c56e923ea7c451b565ebe6",
+      "expected_ipv6_wire_bytes": 1268,
+      "expected_billed_bytes": 1282
+    },
+    {
+      "id": "7D_cnur_v3_anti_replay_2048bit_window_sequence",
+      "valid": true,
+      "window_bits": 2048,
+      "caller_token_8b_hex": "1011121314151617",
+      "caller_key_32b_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "payload_4b_hex": "99887766",
+      "steps": [
+        {
+          "seq": 1,
+          "outcome": "Accept",
+          "max_seq_after": 1,
+          "bitmap_low64_hex_after": "0x0000000000000001",
+          "bitmap_word31_hex_after": "0x0000000000000000"
+        },
+        {
+          "seq": 2,
+          "outcome": "Accept",
+          "max_seq_after": 2,
+          "bitmap_low64_hex_after": "0x0000000000000003",
+          "bitmap_word31_hex_after": "0x0000000000000000"
+        },
+        {
+          "seq": 5,
+          "outcome": "Accept",
+          "max_seq_after": 5,
+          "bitmap_low64_hex_after": "0x0000000000000019",
+          "bitmap_word31_hex_after": "0x0000000000000000"
+        },
+        {
+          "seq": 3,
+          "outcome": "Accept",
+          "max_seq_after": 5,
+          "bitmap_low64_hex_after": "0x000000000000001d",
+          "bitmap_word31_hex_after": "0x0000000000000000"
+        },
+        {
+          "seq": 2,
+          "outcome": "DropReplayDuplicate",
+          "max_seq_after": 5,
+          "bitmap_low64_hex_after": "0x000000000000001d",
+          "bitmap_word31_hex_after": "0x0000000000000000"
+        },
+        {
+          "seq": 1500,
+          "outcome": "Accept",
+          "max_seq_after": 1500,
+          "bitmap_low64_hex_after": "0x0000000000000001",
+          "bitmap_word31_hex_after": "0x0000000000000000"
+        },
+        {
+          "seq": 12,
+          "outcome": "Accept",
+          "max_seq_after": 1500,
+          "bitmap_low64_hex_after": "0x0000000000000001",
+          "bitmap_word31_hex_after": "0x0000000000000000"
+        },
+        {
+          "seq": 2052,
+          "outcome": "Accept",
+          "max_seq_after": 2052,
+          "bitmap_low64_hex_after": "0x0000000000000001",
+          "bitmap_word31_hex_after": "0x8100000000000000"
+        },
+        {
+          "seq": 4,
+          "outcome": "DropReplayTooOld",
+          "max_seq_after": 2052,
+          "bitmap_low64_hex_after": "0x0000000000000001",
+          "bitmap_word31_hex_after": "0x8100000000000000"
+        },
+        {
+          "seq": 5,
+          "outcome": "DropReplayDuplicate",
+          "max_seq_after": 2052,
+          "bitmap_low64_hex_after": "0x0000000000000001",
+          "bitmap_word31_hex_after": "0x8100000000000000"
+        },
+        {
+          "seq": 2053,
+          "outcome": "Accept",
+          "max_seq_after": 2053,
+          "bitmap_low64_hex_after": "0x0000000000000003",
+          "bitmap_word31_hex_after": "0x0200000000000000"
+        }
+      ]
+    },
+    {
+      "id": "7E_negative_tampered_payload_mac_mismatch",
+      "valid": false,
+      "direction": "c2r",
+      "caller_token_8b_hex": "1011121314151617",
+      "caller_key_32b_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "expected_error": "DropBadMAC",
+      "wire_hex": "8a69099257a7293c34b7c0760fdeb19b96394491b55af05ed49956938c01fa7ef10a9214"
+    },
+    {
+      "id": "7F_negative_c2r_reflected_as_r2c_rejected",
+      "valid": false,
+      "direction": "r2c",
+      "caller_token_8b_hex": "1011121314151617",
+      "caller_key_32b_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "expected_error": "DropUnknownToken",
+      "wire_hex": "8a69099257a7293c34b7c0760fdeb19b96394491b55af05ed49856938c01fa7ef10a9214"
+    },
+    {
+      "id": "7G_negative_seq_zero_forged_packet",
+      "valid": false,
+      "direction": "c2r",
+      "caller_token_8b_hex": "1011121314151617",
+      "caller_key_32b_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "expected_error": "DropInvalidSeq",
+      "wire_hex": "e7678ff8c114dde9de0f3b2e9ea6b2f4b1b3114b4d534ef0182131558bf309030e460adc"
+    },
+    {
+      "id": "7H_control_plane_cnur_v3_leg_and_frozen_manongime_isolation",
+      "valid": true,
+      "message_type": "RelayOpenResponse",
+      "role_secret_isolation": "caller_only",
+      "tier": "remote_control",
+      "cnur_version": 3,
+      "must_pass_manongime_deny_unknown_fields": false,
+      "json": {
+        "protocol_version": 2,
+        "transport": "udp",
+        "session_id": "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A",
+        "relay_id": "relay-1",
+        "ws_path": "",
+        "expires_at": "2026-12-30T01:00:10Z",
+        "expires_in_s": 10,
+        "max_frame_bytes": 2048,
+        "pair_timeout_s": 10,
+        "idle_timeout_s": 60,
+        "max_lifetime_s": 1800,
+        "udp_addr": "203.0.113.50:3479",
+        "udp_session_token_b64": "EBESExQVFhc",
+        "udp_binding_key_b64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+        "udp_max_payload_bytes": 1220,
+        "udp_idle_timeout_s": 60,
+        "tier": "remote_control",
+        "directional_rate_bytes_per_sec": 4194304,
+        "directional_burst_bytes": 1048576,
+        "daily_quota_bytes": 8589934592,
+        "hard_expire_unix_ms": 1798594200000,
+        "hard_expire_in_ms": 1800000,
+        "legs": [
+          {
+            "leg_id": 1,
+            "kind": "cnur_v3",
+            "relay_id": "relay-1",
+            "udp_addr": "203.0.113.50:3479",
+            "priority": 320,
+            "max_quic_mtu": 1200,
+            "directional_rate_bytes_per_sec": 4194304,
+            "directional_burst_bytes": 1048576,
+            "udp_session_token_b64": "EBESExQVFhc",
+            "udp_binding_key_b64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+            "udp_v3_obf_key_b64": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t8",
+            "hard_expire_unix_ms": 1798594200000,
+            "hard_expire_in_ms": 1800000
+          }
+        ]
+      }
+    },
+    {
+      "id": "7I_control_plane_cnur_v3_signal_relay_invite",
+      "valid": true,
+      "message_type": "SignalRelayInvite",
+      "role_secret_isolation": "callee_only",
+      "tier": "remote_control",
+      "cnur_version": 3,
+      "json": {
+        "type": "relay_invite",
+        "protocol_version": 2,
+        "transport": "udp",
+        "session_id": "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A",
+        "from_device_id": "11111111-2222-4333-8444-555555555555",
+        "relay_id": "relay-1",
+        "ws_path": "",
+        "expires_in_s": 10,
+        "sent_at": "2026-12-30T01:00:00Z",
+        "udp_addr": "203.0.113.50:3479",
+        "udp_session_token_b64": "kJGSk5SVlpc",
+        "udp_binding_key_b64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+        "udp_max_payload_bytes": 1220,
+        "udp_idle_timeout_s": 60,
+        "tier": "remote_control",
+        "directional_rate_bytes_per_sec": 4194304,
+        "directional_burst_bytes": 1048576,
+        "daily_quota_bytes": 8589934592,
+        "hard_expire_unix_ms": 1798594200000,
+        "hard_expire_in_ms": 1800000,
+        "legs": [
+          {
+            "leg_id": 1,
+            "kind": "cnur_v3",
+            "relay_id": "relay-1",
+            "udp_addr": "203.0.113.50:3479",
+            "priority": 320,
+            "max_quic_mtu": 1200,
+            "directional_rate_bytes_per_sec": 4194304,
+            "directional_burst_bytes": 1048576,
+            "udp_session_token_b64": "kJGSk5SVlpc",
+            "udp_binding_key_b64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+            "udp_v3_obf_key_b64": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t8",
+            "hard_expire_unix_ms": 1798594200000,
+            "hard_expire_in_ms": 1800000
+          }
+        ]
+      }
+    },
+    {
+      "id": "7J_cnur_v3_server_and_client_length_collision_disambiguation",
+      "valid": true,
+      "description": "Server (64..112B c2r) and Client (48..88B r2c) MUST unconditionally try ctrl MAC first, decode async newlyPaired BIND_ACK even when no bind is in-flight, and fall through cleanly to DATA on ctrl MAC miss",
+      "caller_token_8b_hex": "1011121314151617",
+      "caller_key_32b_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "active_bucket_30s": 59952000,
+      "server_c2r_data_64b_seq": 10,
+      "server_c2r_data_64b_quic_payload_44b_hex": "c1d4e7fa0d203346596c7f92a5b8cbdef104172a3d506376899cafc2d5e8fb0e2134475a6d8093a6b9ccdff2",
+      "expected_c2r_data_64b_wire_hex": "e1723f5fe482905c0cec8cb60da10caa8f6d9f4c9a2b4bf6c99ade7998e390f49e9818568f5249594fa8f59298c2a61a842a63b9693c000835ff9b80a7329357",
+      "server_c2r_data_88b_seq": 11,
+      "server_c2r_data_88b_quic_payload_68b_hex": "d2ef0c294663809dbad7f4112e4b6885a2bfdcf91633506d8aa7c4e1fe1b3855728facc9e603203d5a7794b1ceeb0825425f7c99b6d3f00d2a4764819ebbd8f5122f4c69",
+      "expected_c2r_data_88b_wire_hex": "778a6ca8569d44e8fa98399cdf938d220ccb359d36e218873104ea90772e054d41dbf4c08c26240335eb39c865143256fa4c2d578116cd79f6d6b3d940717efdb6a8e8371aa02cf21b3ac35c52e37029ff95d7f8e8b71952",
+      "client_r2c_data_48b_seq": 20,
+      "client_r2c_data_48b_quic_payload_28b_hex": "e4fb122940576e859cb3cae1f80f263d546b8299b0c7def50c233a51",
+      "expected_r2c_data_48b_wire_hex": "39186640c430845d6077ce900908b42354c2ded4ed15d026c617ce8d944ce12057cb06e306dd05b9a3d4abe6ed2bbae0",
+      "client_r2c_data_64b_seq": 21,
+      "client_r2c_data_64b_quic_payload_44b_hex": "c1d4e7fa0d203346596c7f92a5b8cbdef104172a3d506376899cafc2d5e8fb0e2134475a6d8093a6b9ccdff2",
+      "expected_r2c_data_64b_wire_hex": "afa149addb060a3a5e7f68e7c8389586b96d4fd259b16e94c3b288263ef79a0317c5161d52adfca7d1dac5fcc83d6c56f522be909947e45fd07add433a21abab",
+      "client_async_newly_paired_bind_ack_48b_wire_hex": "8182838485868788898a8b8cb88e25714c1954560cefa4c75c7fa4be03b37a36f5e2addf8e43a4f964bd87c0f9339fef"
+    },
+    {
+      "id": "7K_negative_outbound_seq_u32_max_exhausted",
+      "valid": false,
+      "direction": "c2r",
+      "caller_token_8b_hex": "1011121314151617",
+      "caller_key_32b_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "expected_outbound_error": "SeqExhausted",
+      "expected_inbound_error": "DropInvalidSeq",
+      "forged_seq_u32_max_wire_hex": "6c49473e266d40a79d99646eedbce650dd1537de60d080609ffdd3f834e01ca2814bd6f6"
+    },
+    {
+      "id": "7L_rfc8439_chacha20_and_rfc7693_blake2s_kat",
+      "valid": true,
+      "kat": {
+        "rfc8439_s2_4_2_key_32b_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "rfc8439_s2_4_2_nonce_12b_hex": "000000000000004a00000000",
+        "rfc8439_s2_4_2_counter": 1,
+        "rfc8439_s2_4_2_plaintext_ascii": "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.",
+        "rfc8439_s2_4_2_expected_ciphertext_hex": "6e2e359a2568f98041ba0728dd0d6981e97e7aec1d4360c20a27afccfd9fae0bf91b65c5524733ab8f593dabcd62b3571639d624e65152ab8f530c359f0861d807ca0dbf500d6a6156a38e088a22b65e52bc514d16ccf806818ce91ab77937365af90bbf74a35be6b40b8eedf2785e42874d",
+        "rfc7693_blake2s_256_abc_unkeyed_hex": "508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982",
+        "keyed_blake2s_key_32b_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "keyed_blake2s_msg_ascii": "minisdr-cnur-v3-blake2s-kat",
+        "expected_blake2s_64_tag8_hex": "eb8d72744089938f",
+        "expected_blake2s_96_hmask12_hex": "e2c356a6e67abb83117df100"
+      }
+    }
+  ]
+}

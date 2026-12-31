@@ -1,0 +1,19 @@
+[package]
+name = "sdr-media-rc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+bytes.workspace = true
+quinn.workspace = true
+sdr-fec.workspace = true
+sdr-orchestrator.workspace = true
+sdr-quic.workspace = true
+sdr-wire.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true

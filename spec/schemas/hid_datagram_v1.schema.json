@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HID Datagram Snapshot and HostTelemetryPong Golden Vectors",
+  "type": "object",
+  "required": ["spec_version", "suite", "vectors"],
+  "properties": {
+    "spec_version": { "const": 1 },
+    "suite": { "const": "hid_datagram_snapshot_v1" },
+    "vectors": {
+      "type": "array",
+      "minItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["id", "valid", "kind", "wire_hex"]
+      }
+    }
+  }
+}

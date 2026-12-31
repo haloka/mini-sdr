@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CNUR v2 Wire and Domains Golden Vectors",
+  "type": "object",
+  "required": ["spec_version", "suite", "domain_selection_mode", "vectors"],
+  "properties": {
+    "spec_version": { "const": 1 },
+    "suite": { "const": "cnur_v2_wire_and_domains" },
+    "domain_selection_mode": { "const": "per_deployment_config" },
+    "vectors": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["id", "description", "caller_token_hex", "caller_binding_key_hex", "client_nonce_hex", "seq_u64"]
+      }
+    }
+  }
+}

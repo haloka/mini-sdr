@@ -1,0 +1,74 @@
+{
+  "spec_version": 1,
+  "suite": "app_frame_header_v1",
+  "vectors": [
+    {
+      "id": "2A_video_keyframe_hdr_24b",
+      "valid": true,
+      "fields": {
+        "magic": "SD",
+        "version": 1,
+        "channel_kind": 1,
+        "flags": 3,
+        "hdr_words": 6,
+        "stream_id": 1,
+        "frame_id": 42,
+        "seq": 0,
+        "fec_group_id": 0,
+        "fec_k": 0,
+        "fec_n": 0,
+        "fec_symbol_idx": 0
+      },
+      "wire_24b_hex": "53440101030600010000002a000000000000000000000000"
+    },
+    {
+      "id": "2B_phase3_fec_parity_hdr_24b",
+      "valid": true,
+      "fields": {
+        "magic": "SD",
+        "version": 1,
+        "channel_kind": 6,
+        "flags": 4,
+        "hdr_words": 6,
+        "stream_id": 1,
+        "frame_id": 100,
+        "seq": 3,
+        "fec_group_id": 55,
+        "fec_k": 8,
+        "fec_n": 10,
+        "fec_symbol_idx": 3
+      },
+      "wire_24b_hex": "5344010604060001000000640000000300000037080a0003"
+    },
+    {
+      "id": "2C_negative_bad_magic",
+      "valid": false,
+      "expected_error": "BadMagic",
+      "wire_hex": "434e0101030600010000002a000000000000000000000000"
+    },
+    {
+      "id": "2D_negative_unsupported_version_v2",
+      "valid": false,
+      "expected_error": "UnsupportedVersion",
+      "wire_hex": "53440201030600010000002a000000000000000000000000"
+    },
+    {
+      "id": "2E_negative_nonzero_fec_without_flag",
+      "valid": false,
+      "expected_error": "InvalidFecFields",
+      "wire_hex": "53440101030600010000002a000000000000000100000000"
+    },
+    {
+      "id": "2F_negative_invalid_hdr_words_7",
+      "valid": false,
+      "expected_error": "InvalidHeaderLen",
+      "wire_hex": "53440101030700010000002a000000000000000000000000"
+    },
+    {
+      "id": "2G_negative_truncated_23b",
+      "valid": false,
+      "expected_error": "TruncatedHeader",
+      "wire_hex": "53440101030600010000002a0000000000000000000000"
+    }
+  ]
+}
