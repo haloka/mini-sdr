@@ -1126,3 +1126,15 @@ pub fn decode_v3_r2c_ctrl_or_data(
     let (seq, payload) = decode_v3_data_frame(keys, CnurV3Direction::R2c, role_token, pkt, replay_window)?;
     Ok(CnurV3R2cPacket::Data { seq, payload })
 }
+
+/// Normalizes IPv4-mapped IPv6 `SocketAddr`s (`::ffff:a.b.c.d:port`) back to canonical IPv4.
+#[must_use]
+pub fn normalize_udp_addr(addr: SocketAddr) -> SocketAddr {
+    match addr {
+        SocketAddr::V4(_) => addr,
+        SocketAddr::V6(v6) => match v6.ip().to_ipv4_mapped() {
+            Some(v4) => SocketAddr::new(IpAddr::V4(v4), v6.port()),
+            None => addr,
+        },
+    }
+}

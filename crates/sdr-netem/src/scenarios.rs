@@ -19,15 +19,15 @@ use sdr_orchestrator::{
 use sdr_quic::{SdrQuicClient, SdrQuicServer, SdrTransportProfile};
 use sdr_udp_relay::io::build_tuned_std_udp_socket;
 use sdr_udp_relay::{
-    CnurClientConfig, CnurSessionCredentials, CnurUdpRelayClient, OsQuinnUdpIo, PacketBufPool,
-    RelayMuxSlotRegistry, SdrRelayMuxSocket,
+    CnurV3ClientConfig, CnurV3RelayClientHandle, CnurV3SessionCredentials, CnurV3UdpRelayClient,
+    OsQuinnUdpIo, PacketBufPool, RelayMuxSlotRegistry, SdrRelayMuxSocket,
 };
 use sdr_wire::{
-    CNUR_MAX_DATA_PAYLOAD_BYTES, CNUR_TYPE_BIND_ACK, CNUR_TYPE_BIND_CHALLENGE, CNUR_TYPE_DATA,
-    CnurBindingKey, CnurDomainConfig, CnurSessionToken, HidDatagramV1, HidEventWireV1,
-    VIDEO_STREAM_HEADER_BYTES, VideoCodecId, VideoFrameMetaV1, VideoUniStreamFrameV1,
-    decode_and_verify_bind_ack, decode_bind_challenge, decode_data_frame, decode_strict_b64url,
-    encode_bind_confirm, encode_bind_req, encode_data_frame,
+    CNUR_V3_MAX_QUIC_PAYLOAD_BYTES, CNUR_V3_MAX_WIRE_BYTES, CnurV3Direction, CnurV3Key,
+    CnurV3ObfKey, CnurV3R2cControlPacket, CnurV3RoleSubkeys, CnurV3Token, HidDatagramV1,
+    HidEventWireV1, PathLegKind, VIDEO_STREAM_HEADER_BYTES, VideoCodecId, VideoFrameMetaV1,
+    VideoUniStreamFrameV1, decode_strict_b64url, decode_v3_data_frame, decode_v3_r2c_control,
+    encode_v3_bind_confirm, encode_v3_bind_req, encode_v3_data_frame,
 };
 use serde::{Deserialize, Serialize};
 
@@ -149,16 +149,16 @@ async fn setup_relay_pair(
     quinn::Connection,
     quinn::Connection,
     Option<Arc<sdr_quic::SdrBbrSharedState>>,
-    sdr_udp_relay::CnurRelayClientHandle,
-    sdr_udp_relay::CnurRelayClientHandle,
+    CnurV3RelayClientHandle,
+    CnurV3RelayClientHandle,
 ) {
     let (open_resp, invite) = relay
-        .open_rc_udp_session()
+        .open_rc_udp_v3_session()
         .await
-        .expect("open external relay RC UDP session");
+        .expect("open external relay RC UDP v3 session");
 
     let relay_udp_addr: SocketAddr = open_resp.udp_addr.parse().unwrap();
-    let caller_tok: [u8; 16] = decode_strict_b64url(open_resp.udp_session_token_b64.as_str())
+    let caller_tok: [u8; 8] = decode_strict_b64url(open_resp.udp_session_token_b64.as_str())
         .unwrap()
         .try_into()
         .unwrap();
@@ -166,7 +166,7 @@ async fn setup_relay_pair(
         .unwrap()
         .try_into()
         .unwrap();
-    let callee_tok: [u8; 16] = decode_strict_b64url(invite.udp_session_token_b64.as_str())
+    let callee_tok: [u8; 8] = decode_strict_b64url(invite.udp_session_token_b64.as_str())
         .unwrap()
         .try_into()
         .unwrap();
@@ -174,6 +174,20 @@ async fn setup_relay_pair(
         .unwrap()
         .try_into()
         .unwrap();
+    let obf_key: [u8; 32] = open_resp
+        .legs
+        .as_ref()
+        .and_then(|ls| ls.iter().find(|l| l.kind == PathLegKind::CnurV3))
+        .and_then(|l| l.udp_v3_obf_key_b64.as_ref())
+        .and_then(|b64| decode_strict_b64url(b64.as_str()).ok())
+        .and_then(|v| v.try_into().ok())
+        .unwrap_or_else(|| relay.udp_v3_obf_key());
+    let server_open_unix_sec = open_resp.server_open_unix_sec().unwrap_or_else(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    });
 
     let slot_depth = if legacy_baseline { Some(64) } else { None };
     let (srv_mux_sock, srv_mux_handle) = SdrRelayMuxSocket::bind(
@@ -201,33 +215,31 @@ async fn setup_relay_pair(
     );
 
     // Dual-leg Mode A user-space NetemUdpProxy:
-    // Each leg carries half of the one-way delay (or full leg_imp split cleanly across A & B),
-    // enforcing 1232 B CNUR wire MTU hard cap!
+    // enforcing 1220 B CNUR v3 wire MTU hard cap!
     let mut leg_a_tx = leg_imp.clone();
-    leg_a_tx.max_wire_bytes = 1232;
+    leg_a_tx.max_wire_bytes = CNUR_V3_MAX_WIRE_BYTES;
     let leg_a_rx = ImpairmentConfig {
         one_way_delay_us: 0,
         loss: LossModel::None,
-        max_wire_bytes: 1232,
+        max_wire_bytes: CNUR_V3_MAX_WIRE_BYTES,
         ..Default::default()
     };
     let mut leg_b_tx = leg_imp.clone();
-    leg_b_tx.max_wire_bytes = 1232;
+    leg_b_tx.max_wire_bytes = CNUR_V3_MAX_WIRE_BYTES;
     leg_b_tx.seed = leg_b_tx.seed.wrapping_add(777);
     let leg_b_rx = ImpairmentConfig {
         one_way_delay_us: 0,
         loss: LossModel::None,
-        max_wire_bytes: 1232,
+        max_wire_bytes: CNUR_V3_MAX_WIRE_BYTES,
         ..Default::default()
     };
 
     let srv_proxy = NetemUdpProxy::wrap(srv_io_raw, leg_b_tx, leg_b_rx);
     let cli_proxy = NetemUdpProxy::wrap(cli_io_raw, leg_a_tx, leg_a_rx);
 
-    let cnur_cfg = CnurClientConfig {
-        domains: CnurDomainConfig::cnime_v2_compat(),
+    let cnur_cfg = CnurV3ClientConfig {
         handshake_timeout: Duration::from_secs(3),
-        baseline_legacy_biased: legacy_baseline,
+        legacy_unoptimized_bind: legacy_baseline,
         wire_rate_cap_bps: if legacy_baseline {
             None
         } else {
@@ -236,13 +248,15 @@ async fn setup_relay_pair(
         ..Default::default()
     };
 
-    let mut srv_relay_handle = CnurUdpRelayClient::spawn(
+    let mut srv_relay_handle = CnurV3UdpRelayClient::spawn(
         srv_proxy,
-        CnurSessionCredentials {
+        CnurV3SessionCredentials {
             relay_addr: relay_udp_addr,
-            session_token: CnurSessionToken::new(callee_tok),
-            binding_key: CnurBindingKey::new(callee_key),
-            max_payload_bytes: 1200,
+            role_token: CnurV3Token::new(callee_tok),
+            role_key: CnurV3Key::new(callee_key),
+            relay_obf_key: CnurV3ObfKey::new(obf_key),
+            server_open_unix_sec,
+            max_payload_bytes: CNUR_V3_MAX_QUIC_PAYLOAD_BYTES,
             idle_timeout: Duration::from_secs(60),
         },
         cnur_cfg.clone(),
@@ -251,13 +265,15 @@ async fn setup_relay_pair(
     )
     .unwrap();
 
-    let mut cli_relay_handle = CnurUdpRelayClient::spawn(
+    let mut cli_relay_handle = CnurV3UdpRelayClient::spawn(
         cli_proxy,
-        CnurSessionCredentials {
+        CnurV3SessionCredentials {
             relay_addr: relay_udp_addr,
-            session_token: CnurSessionToken::new(caller_tok),
-            binding_key: CnurBindingKey::new(caller_key),
-            max_payload_bytes: 1200,
+            role_token: CnurV3Token::new(caller_tok),
+            role_key: CnurV3Key::new(caller_key),
+            relay_obf_key: CnurV3ObfKey::new(obf_key),
+            server_open_unix_sec,
+            max_payload_bytes: CNUR_V3_MAX_QUIC_PAYLOAD_BYTES,
             idle_timeout: Duration::from_secs(60),
         },
         cnur_cfg,
@@ -270,8 +286,8 @@ async fn setup_relay_pair(
         srv_relay_handle.wait_bound(Duration::from_secs(4)),
         cli_relay_handle.wait_bound(Duration::from_secs(4))
     );
-    b1.expect("callee CNUR bound");
-    b2.expect("caller CNUR bound");
+    b1.expect("callee CNUR v3 bound");
+    b2.expect("caller CNUR v3 bound");
 
     let srv_id = DeviceIdentity::generate().unwrap();
     let cli_id = DeviceIdentity::generate().unwrap();
@@ -415,7 +431,7 @@ async fn run_relay_gate(
     let leg_imp = ImpairmentConfig {
         one_way_delay_us: (rtt_ms / 2) * 1000,
         loss,
-        max_wire_bytes: 1232,
+        max_wire_bytes: CNUR_V3_MAX_WIRE_BYTES,
         seed: 0x3003,
         ..Default::default()
     };
@@ -681,7 +697,7 @@ async fn run_gate_mbb_renew(relay: &mut ExternalRelayHarness) -> GateResult {
     let imp = ImpairmentConfig {
         one_way_delay_us: 10_000,
         loss: LossModel::None,
-        max_wire_bytes: 1232,
+        max_wire_bytes: CNUR_V3_MAX_WIRE_BYTES,
         seed: 0x6006,
         ..Default::default()
     };
@@ -1318,50 +1334,73 @@ pub struct ModeBNodeAggReport {
     pub passed: bool,
 }
 
-async fn bind_cnur_peer_socket(
+async fn bind_cnur_v3_peer_socket(
     sock: &tokio::net::UdpSocket,
     relay_addr: SocketAddr,
-    token: &[u8; 16],
-    bkey: &[u8; 32],
+    token: &[u8; 8],
+    subkeys: &CnurV3RoleSubkeys,
+    obf_key: &[u8; 32],
+    bucket_30s: u64,
 ) -> Result<(), String> {
-    let domains = CnurDomainConfig::cnime_v2_compat();
-    let mut nonce = [0_u8; 16];
-    aws_lc_rs::rand::fill(&mut nonce).map_err(|_| "rand".to_owned())?;
-    let req = encode_bind_req(token, &nonce, 1).map_err(|e| e.to_string())?;
+    let mut req_nonce = [0_u8; 16];
+    aws_lc_rs::rand::fill(&mut req_nonce).map_err(|_| "rand".to_owned())?;
+    let mut pad20 = [0_u8; 20];
+    aws_lc_rs::rand::fill(&mut pad20).map_err(|_| "rand".to_owned())?;
+    let req = encode_v3_bind_req(subkeys, obf_key, token, bucket_30s, &req_nonce, 1, 0, &pad20, &[])
+        .map_err(|e| e.to_string())?;
     let mut buf = [0_u8; 2048];
     let mut cookie = None;
     for _attempt in 0..8 {
         if let Some(c) = cookie {
-            let conf = encode_bind_confirm(&domains, token, bkey, &nonce, &c, 1)
-                .map_err(|e| e.to_string())?;
+            let mut cli_nonce = [0_u8; 12];
+            let mut pad8 = [0_u8; 8];
+            aws_lc_rs::rand::fill(&mut cli_nonce).map_err(|_| "rand".to_owned())?;
+            aws_lc_rs::rand::fill(&mut pad8).map_err(|_| "rand".to_owned())?;
+            let conf = encode_v3_bind_confirm(
+                subkeys, obf_key, token, bucket_30s, &cli_nonce, &req_nonce, &c, 1, 0, &pad8, &[],
+            )
+            .map_err(|e| e.to_string())?;
             let _ = sock.send_to(&conf, relay_addr).await;
         } else {
             let _ = sock.send_to(&req, relay_addr).await;
         }
-        if let Ok(Ok((n, _))) = tokio::time::timeout(Duration::from_millis(250), sock.recv_from(&mut buf)).await {
-            let pkt = &buf[..n];
-            if pkt.len() >= 6 && pkt[5] == CNUR_TYPE_BIND_CHALLENGE {
-                if let Ok(ch) = decode_bind_challenge(pkt)
-                    && ch.session_token == *token
-                    && ch.client_nonce == nonce
+        if let Ok(Ok((n, _))) =
+            tokio::time::timeout(Duration::from_millis(250), sock.recv_from(&mut buf)).await
+        {
+            match decode_v3_r2c_control(subkeys, token, &buf[..n]) {
+                Some(CnurV3R2cControlPacket::BindChallenge(ch))
+                    if ch.client_nonce16 == req_nonce =>
                 {
-                    cookie = Some(ch.cookie);
-                    let conf = encode_bind_confirm(&domains, token, bkey, &nonce, &ch.cookie, 1)
-                        .map_err(|e| e.to_string())?;
+                    cookie = Some(ch.cookie24);
+                    let mut cli_nonce = [0_u8; 12];
+                    let mut pad8 = [0_u8; 8];
+                    aws_lc_rs::rand::fill(&mut cli_nonce).map_err(|_| "rand".to_owned())?;
+                    aws_lc_rs::rand::fill(&mut pad8).map_err(|_| "rand".to_owned())?;
+                    let conf = encode_v3_bind_confirm(
+                        subkeys,
+                        obf_key,
+                        token,
+                        bucket_30s,
+                        &cli_nonce,
+                        &req_nonce,
+                        &ch.cookie24,
+                        1,
+                        0,
+                        &pad8,
+                        &[],
+                    )
+                    .map_err(|e| e.to_string())?;
                     let _ = sock.send_to(&conf, relay_addr).await;
                 }
-            } else if pkt.len() >= 6
-                && pkt[5] == CNUR_TYPE_BIND_ACK
-                && decode_and_verify_bind_ack(&domains, pkt, token, bkey).is_ok()
-            {
-                return Ok(());
+                Some(CnurV3R2cControlPacket::BindAck(_)) => return Ok(()),
+                _ => {}
             }
         }
     }
-    Err("CNUR bind timed out".to_owned())
+    Err("CNUR v3 bind timed out".to_owned())
 }
 
-/// Real 64-session concurrent bidirectional CNUR v2 data-plane generator for Mode B Linux 4-vCPU
+/// Real 64-session concurrent bidirectional CNUR v3 data-plane generator for Mode B Linux 4-vCPU
 /// `GATE-NODE-AGG` (`>= 64` sessions, `>= 1.0 Gbps`, `>= 150k pps`, P99 `<= 1.0 ms`, `< 0.1%` loss).
 pub async fn run_mode_b_node_agg(cfg: ModeBNodeAggConfig) -> Result<ModeBNodeAggReport, String> {
     let harness = if let Some(ref relay_bin) = cfg.relay_bin {
@@ -1377,7 +1416,7 @@ pub async fn run_mode_b_node_agg(cfg: ModeBNodeAggConfig) -> Result<ModeBNodeAgg
         .await
         .map_err(|e| format!("connect external relay: {e}"))?
     };
-    let relay_udp_addr = harness.udp_addr();
+    let mut relay_udp_addr = harness.udp_v3_addr();
 
     let sessions = cfg.sessions.max(1);
     let client_bind_ips: Vec<std::net::IpAddr> = if !cfg.client_bind_ips.is_empty() {
@@ -1399,25 +1438,44 @@ pub async fn run_mode_b_node_agg(cfg: ModeBNodeAggConfig) -> Result<ModeBNodeAgg
             Some(client_bind_ips[idx % client_bind_ips.len()])
         };
         let (open_resp, invite) = harness
-            .open_distinct_pair_rc_udp_session(client_ip)
+            .open_distinct_pair_rc_udp_v3_session(client_ip)
             .await
-            .map_err(|e| format!("open distinct RC session #{idx}: {e}"))?;
-        let caller_tok: [u8; 16] = decode_strict_b64url(open_resp.udp_session_token_b64.as_str())
+            .map_err(|e| format!("open distinct RC v3 session #{idx}: {e}"))?;
+        if let Ok(parsed_addr) = open_resp.udp_addr.parse::<SocketAddr>() {
+            relay_udp_addr = parsed_addr;
+        }
+        let caller_tok: [u8; 8] = decode_strict_b64url(open_resp.udp_session_token_b64.as_str())
             .map_err(|e| e.to_string())?
             .try_into()
-            .map_err(|_| "caller token len".to_owned())?;
+            .map_err(|_| "caller v3 token len".to_owned())?;
         let caller_key: [u8; 32] = decode_strict_b64url(open_resp.udp_binding_key_b64.as_str())
             .map_err(|e| e.to_string())?
             .try_into()
             .map_err(|_| "caller key len".to_owned())?;
-        let callee_tok: [u8; 16] = decode_strict_b64url(invite.udp_session_token_b64.as_str())
+        let callee_tok: [u8; 8] = decode_strict_b64url(invite.udp_session_token_b64.as_str())
             .map_err(|e| e.to_string())?
             .try_into()
-            .map_err(|_| "callee token len".to_owned())?;
+            .map_err(|_| "callee v3 token len".to_owned())?;
         let callee_key: [u8; 32] = decode_strict_b64url(invite.udp_binding_key_b64.as_str())
             .map_err(|e| e.to_string())?
             .try_into()
             .map_err(|_| "callee key len".to_owned())?;
+        let obf_key: [u8; 32] = open_resp
+            .legs
+            .as_ref()
+            .and_then(|ls| ls.iter().find(|l| l.kind == PathLegKind::CnurV3))
+            .and_then(|l| l.udp_v3_obf_key_b64.as_ref())
+            .and_then(|b64| decode_strict_b64url(b64.as_str()).ok())
+            .and_then(|v| v.try_into().ok())
+            .unwrap_or_else(|| harness.udp_v3_obf_key());
+        let bucket_30s = open_resp.server_open_unix_sec().unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+        }) / 30;
+        let caller_subkeys = Arc::new(CnurV3RoleSubkeys::derive(&caller_key, &caller_tok));
+        let callee_subkeys = Arc::new(CnurV3RoleSubkeys::derive(&callee_key, &callee_tok));
 
         let bind_addr = match client_ip {
             Some(ip) => SocketAddr::new(ip, 0),
@@ -1437,12 +1495,33 @@ pub async fn run_mode_b_node_agg(cfg: ModeBNodeAggConfig) -> Result<ModeBNodeAgg
                 .map_err(|e| format!("bind callee UDP on {bind_addr}: {e}"))?,
         );
         let (b1, b2) = tokio::join!(
-            bind_cnur_peer_socket(&s_caller, relay_udp_addr, &caller_tok, &caller_key),
-            bind_cnur_peer_socket(&s_callee, relay_udp_addr, &callee_tok, &callee_key)
+            bind_cnur_v3_peer_socket(
+                &s_caller,
+                relay_udp_addr,
+                &caller_tok,
+                &caller_subkeys,
+                &obf_key,
+                bucket_30s,
+            ),
+            bind_cnur_v3_peer_socket(
+                &s_callee,
+                relay_udp_addr,
+                &callee_tok,
+                &callee_subkeys,
+                &obf_key,
+                bucket_30s,
+            )
         );
         b1?;
         b2?;
-        pairs.push((s_caller, caller_tok, s_callee, callee_tok));
+        pairs.push((
+            s_caller,
+            caller_tok,
+            caller_subkeys,
+            s_callee,
+            callee_tok,
+            callee_subkeys,
+        ));
     }
 
     let stop = Arc::new(AtomicBool::new(false));
@@ -1454,12 +1533,20 @@ pub async fn run_mode_b_node_agg(cfg: ModeBNodeAggConfig) -> Result<ModeBNodeAgg
     let dur = Duration::from_secs(cfg.duration_secs.max(1));
 
     let mut tasks = Vec::with_capacity(sessions * 2 + 8);
-    let mut tx_legs: Vec<(Arc<tokio::net::UdpSocket>, [u8; 16])> = Vec::with_capacity(sessions * 2);
+    let mut tx_legs: Vec<(Arc<tokio::net::UdpSocket>, [u8; 8], Arc<CnurV3RoleSubkeys>)> =
+        Vec::with_capacity(sessions * 2);
 
-    for (s_caller, caller_tok, s_callee, callee_tok) in pairs {
-        for (tx_sock, tx_tok, rx_sock, rx_tok) in [
-            (Arc::clone(&s_caller), caller_tok, Arc::clone(&s_callee), callee_tok),
-            (s_callee, callee_tok, s_caller, caller_tok),
+    for (s_caller, caller_tok, caller_subkeys, s_callee, callee_tok, callee_subkeys) in pairs {
+        for (tx_sock, tx_tok, tx_keys, rx_sock, rx_tok, rx_keys) in [
+            (
+                Arc::clone(&s_caller),
+                caller_tok,
+                Arc::clone(&caller_subkeys),
+                Arc::clone(&s_callee),
+                callee_tok,
+                Arc::clone(&callee_subkeys),
+            ),
+            (s_callee, callee_tok, callee_subkeys, s_caller, caller_tok, caller_subkeys),
         ] {
             let stop_rx = Arc::clone(&stop);
             let recv_c = Arc::clone(&total_recv);
@@ -1470,10 +1557,17 @@ pub async fn run_mode_b_node_agg(cfg: ModeBNodeAggConfig) -> Result<ModeBNodeAgg
                 let mut local_lats = Vec::with_capacity(1024);
                 let mut idx = 0_u64;
                 while !stop_rx.load(Ordering::Relaxed) {
-                    match tokio::time::timeout(Duration::from_millis(20), rx_sock.recv(&mut buf)).await {
-                        Ok(Ok(n)) if n >= 30 && buf[5] == CNUR_TYPE_DATA => {
-                            if let Ok(payload) = decode_data_frame(&buf[..n], &rx_tok)
-                                && payload.len() >= 8
+                    match tokio::time::timeout(Duration::from_millis(20), rx_sock.recv(&mut buf))
+                        .await
+                    {
+                        Ok(Ok(n)) if n >= 28 => {
+                            if let Ok((_, payload)) = decode_v3_data_frame(
+                                &rx_keys,
+                                CnurV3Direction::R2c,
+                                &rx_tok,
+                                &buf[..n],
+                                None,
+                            ) && payload.len() >= 8
                             {
                                 let sent_us = u64::from_be_bytes(payload[0..8].try_into().unwrap());
                                 let now_us = t0.elapsed().as_micros() as u64;
@@ -1492,7 +1586,7 @@ pub async fn run_mode_b_node_agg(cfg: ModeBNodeAggConfig) -> Result<ModeBNodeAgg
                     g.extend_from_slice(&local_lats);
                 }
             }));
-            tx_legs.push((tx_sock, tx_tok));
+            tx_legs.push((tx_sock, tx_tok, tx_keys));
         }
     }
 
@@ -1501,11 +1595,15 @@ pub async fn run_mode_b_node_agg(cfg: ModeBNodeAggConfig) -> Result<ModeBNodeAgg
     let worker_count = tx_legs.len().clamp(1, 8);
     let chunk_size = tx_legs.len().div_ceil(worker_count);
     for chunk in tx_legs.chunks(chunk_size) {
-        let legs: Vec<(Arc<tokio::net::UdpSocket>, [u8; 16])> = chunk.to_vec();
+        let mut legs: Vec<(Arc<tokio::net::UdpSocket>, [u8; 8], Arc<CnurV3RoleSubkeys>, u32)> =
+            chunk
+                .iter()
+                .map(|(s, tok, keys)| (Arc::clone(s), *tok, Arc::clone(keys), 1_u32))
+                .collect();
         let stop_tx = Arc::clone(&stop);
         let sent_c = Arc::clone(&total_sent);
         tasks.push(tokio::spawn(async move {
-            let mut payload = vec![0x5Au8; 1200];
+            let mut payload = vec![0x5Au8; CNUR_V3_MAX_QUIC_PAYLOAD_BYTES];
             // Target 1,300 pps per unidirectional leg (166,400 pps / ~1.63 Gbps across 64 sessions):
             // 2 ms batch tick emits [3, 2, 3, 2, 3] = 13 pkts / 10 ms (1,300 pps/leg) with only 500 wakes/sec/worker.
             let batch_interval = Duration::from_millis(MODE_B_BATCH_INTERVAL_MS);
@@ -1516,11 +1614,16 @@ pub async fn run_mode_b_node_agg(cfg: ModeBNodeAggConfig) -> Result<ModeBNodeAgg
                 for _ in 0..bursts_per_leg {
                     let now_us = t0.elapsed().as_micros() as u64;
                     payload[0..8].copy_from_slice(&now_us.to_be_bytes());
-                    for (tx_sock, tx_tok) in &legs {
-                        if let Ok(wire) =
-                            encode_data_frame(tx_tok, &payload, CNUR_MAX_DATA_PAYLOAD_BYTES)
-                            && tx_sock.send_to(&wire, relay_udp_addr).await.is_ok()
+                    for (tx_sock, tx_tok, tx_keys, out_seq) in &mut legs {
+                        if let Ok(wire) = encode_v3_data_frame(
+                            tx_keys,
+                            CnurV3Direction::C2r,
+                            tx_tok,
+                            *out_seq,
+                            &payload,
+                        ) && tx_sock.send_to(&wire, relay_udp_addr).await.is_ok()
                         {
+                            *out_seq = out_seq.saturating_add(1);
                             sent_c.fetch_add(1, Ordering::Relaxed);
                         }
                     }
@@ -1758,7 +1861,7 @@ mod tests {
         let sessions = 64_usize;
         let legs = sessions * 2;
         let offered_pps = pkts_per_leg_per_sec * legs;
-        let wire_bytes_per_pkt = 1_200_usize + 22; // 1200B payload + 22B CNUR v2 header
+        let wire_bytes_per_pkt = 1_200_usize + 20; // 1200B payload + 20B CNUR v3 header
         let per_leg_bytes_per_sec = pkts_per_leg_per_sec * wire_bytes_per_pkt;
         let aggregate_gbps = (offered_pps as f64) * (wire_bytes_per_pkt as f64) * 8.0 / 1e9;
 

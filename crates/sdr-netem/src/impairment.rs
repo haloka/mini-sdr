@@ -516,7 +516,7 @@ impl AsyncUdpSocket for ImpairedAsyncUdpSocket {
 type ProxyRxQueue = Arc<Mutex<VecDeque<(SocketAddr, Vec<u8>)>>>;
 
 /// Mode A user-space impaired `UdpDatagramIo` proxy intercepting every real `CNUR 0x01..0x05`
-/// wire packet between `CnurUdpRelayClient` and an external CNUR relay.
+/// wire packet between `CnurV3UdpRelayClient` and an external CNUR v3 relay.
 #[derive(Debug)]
 pub struct NetemUdpProxy {
     inner: Arc<dyn UdpDatagramIo>,

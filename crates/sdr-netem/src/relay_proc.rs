@@ -16,7 +16,7 @@ use tokio::net::{TcpSocket, TcpStream};
 use tokio::process::{Child, Command};
 
 /// Runtime profile describing environment variables, HTTP/WS paths, headers, and signing domains
-/// for an external CNUR v2/v3 relay binary under test.
+/// for an external CNUR v3 relay binary under test.
 ///
 /// Defaults use neutral `mini-sdr` conventions and can be overridden via `SDR_BENCH_*`
 /// environment variables when benchmarking an external relay implementation.
@@ -380,14 +380,13 @@ async fn http_post_json_from(
     Ok((status, body_part.to_owned()))
 }
 
-/// Manages a local external CNUR v2/v3 relay process for Mode A & Mode B
+/// Manages a local external CNUR v3 relay process for Mode A & Mode B
 /// end-to-end relay benchmarks.
 pub struct ExternalRelayHarness {
     profile: ExternalRelayProfile,
     child: Option<Child>,
     kp: Ed25519KeyPair,
     http_addr: SocketAddr,
-    udp_addr: SocketAddr,
     udp_v3_addr: SocketAddr,
     udp_v3_obf_key: [u8; 32],
     state_dir: Option<PathBuf>,
@@ -458,7 +457,6 @@ impl ExternalRelayHarness {
             .env(profile.env_key("HOST"), bind_host)
             .env(profile.env_key("ADDR"), http_addr.to_string())
             .env(profile.env_key("STUN_ADDR"), udp_addr.to_string())
-            .env(profile.env_key("UDP_RELAY_ADDR"), udp_addr.to_string())
             .env(
                 profile.env_key("UDP_RELAY_V3_LISTEN_ADDR"),
                 udp_v3_addr.to_string(),
@@ -525,7 +523,6 @@ impl ExternalRelayHarness {
             child: Some(child),
             kp,
             http_addr,
-            udp_addr,
             udp_v3_addr,
             udp_v3_obf_key,
             state_dir: Some(state_dir),
@@ -605,7 +602,6 @@ impl ExternalRelayHarness {
             child: None,
             kp,
             http_addr,
-            udp_addr,
             udp_v3_addr: udp_addr,
             udp_v3_obf_key: [0_u8; 32],
             state_dir: None,
@@ -620,87 +616,6 @@ impl ExternalRelayHarness {
         let profile = ExternalRelayProfile::from_env();
         let kp = Ed25519KeyPair::from_seed_unchecked(seed).expect("seed");
         format!("{}:{}", profile.kid, encode_b64url(kp.public_key().as_ref()))
-    }
-
-    /// Opens an isolated `(uid, caller_did, callee_did)` CNUR v2 RC UDP session bound to
-    /// `client_bind_ip` (spreading Mode B 64+ concurrent sessions across distinct client IPs to
-    /// respect per-IP session and rate limits)
-    /// with bounded retry on transient `404 peer_offline` right after `presence`.
-    pub async fn open_distinct_pair_rc_udp_session(
-        &self,
-        client_bind_ip: Option<IpAddr>,
-    ) -> Result<(SdrRelayOpenResponse, SdrRelayInvite), RelayHarnessError> {
-        let uid = random_uuid_v4();
-        let caller_did = random_uuid_v4();
-        let callee_did = random_uuid_v4();
-        let caller_pp =
-            issue_v2_passport(&self.profile, &self.kp, &uid, &caller_did, false, true, &[0x11; 48]);
-        let callee_pp =
-            issue_v2_passport(&self.profile, &self.kp, &uid, &callee_did, true, true, &[0x22; 48]);
-
-        let mut ws = MiniWsClient::connect_from(
-            self.http_addr,
-            client_bind_ip,
-            &self.profile.signal_path,
-            &self.profile.proto_header_name,
-            &callee_pp,
-        )
-        .await?;
-        let _welcome = ws.recv_text().await?;
-        ws.send_text(r#"{"type":"presence","protocol_version":2,"nat_type":"cone"}"#)
-            .await?;
-
-        let req_body = serde_json::to_vec(&json!({
-            "target_device_id": callee_did,
-            "transport": "udp",
-            "tier": "remote_control"
-        }))?;
-        let mut resp_str = String::new();
-        let mut last_status = 0_u16;
-        for attempt in 0..6_u8 {
-            if attempt > 0 {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-            let (st, body) = http_post_json_from(
-                self.http_addr,
-                client_bind_ip,
-                &self.profile.relay_open_path,
-                &[
-                    (self.profile.proto_header_name.as_str(), "2".to_owned()),
-                    ("Authorization", format!("Bearer {caller_pp}")),
-                ],
-                &req_body,
-            )
-            .await?;
-            last_status = st;
-            resp_str = body;
-            if st == 200 {
-                break;
-            }
-            if st != 404 {
-                return Err(RelayHarnessError::Relay(format!(
-                    "{} returned HTTP {st}: {resp_str}",
-                    self.profile.relay_open_path
-                )));
-            }
-        }
-        if last_status != 200 {
-            return Err(RelayHarnessError::Relay(format!(
-                "{} returned HTTP {last_status} after presence retries: {resp_str}",
-                self.profile.relay_open_path
-            )));
-        }
-        let open_resp: SdrRelayOpenResponse = serde_json::from_str(&resp_str)?;
-        let inv_str = tokio::time::timeout(Duration::from_secs(3), ws.recv_text())
-            .await
-            .map_err(|_| RelayHarnessError::Relay("timed out awaiting relay_invite".to_owned()))??;
-        let invite: SdrRelayInvite = serde_json::from_str(&inv_str)?;
-        Ok((open_resp, invite))
-    }
-
-    #[must_use]
-    pub fn udp_addr(&self) -> SocketAddr {
-        self.udp_addr
     }
 
     #[must_use]
@@ -823,43 +738,6 @@ impl ExternalRelayHarness {
         let inv_str = tokio::time::timeout(Duration::from_secs(3), ws.recv_text())
             .await
             .map_err(|_| RelayHarnessError::Relay("timed out awaiting v3 relay_invite".to_owned()))??;
-        let invite: SdrRelayInvite = serde_json::from_str(&inv_str)?;
-        Ok((open_resp, invite))
-    }
-
-    /// Calls `POST <relay_open_path>` (`tier = "remote_control"`, `transport = "udp"`)
-    /// and receives the matching `SignalRelayInvite` on the Callee WebSocket.
-    pub async fn open_rc_udp_session(
-        &mut self,
-    ) -> Result<(SdrRelayOpenResponse, SdrRelayInvite), RelayHarnessError> {
-        let req_body = serde_json::to_vec(&json!({
-            "target_device_id": self.callee_did,
-            "transport": "udp",
-            "tier": "remote_control"
-        }))?;
-        let (st, resp_str) = http_post_json(
-            self.http_addr,
-            &self.profile.relay_open_path,
-            &[
-                (self.profile.proto_header_name.as_str(), "2".to_owned()),
-                ("Authorization", format!("Bearer {}", self.caller_passport)),
-            ],
-            &req_body,
-        )
-        .await?;
-        if st != 200 {
-            return Err(RelayHarnessError::Relay(format!(
-                "{} returned HTTP {st}: {resp_str}",
-                self.profile.relay_open_path
-            )));
-        }
-        let open_resp: SdrRelayOpenResponse = serde_json::from_str(&resp_str)?;
-        let ws = self.callee_ws.as_mut().ok_or_else(|| {
-            RelayHarnessError::Relay("harness has no default callee_ws".to_owned())
-        })?;
-        let inv_str = tokio::time::timeout(Duration::from_secs(3), ws.recv_text())
-            .await
-            .map_err(|_| RelayHarnessError::Relay("timed out awaiting relay_invite".to_owned()))??;
         let invite: SdrRelayInvite = serde_json::from_str(&inv_str)?;
         Ok((open_resp, invite))
     }

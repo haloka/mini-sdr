@@ -16,7 +16,7 @@ struct Args {
     #[arg(long, default_value = "all-mode-a")]
     suite: String,
 
-    /// Path to external CNUR v2/v3 relay executable for Mode A relay gates
+    /// Path to external CNUR v3 relay executable for Mode A relay gates
     #[arg(long)]
     relay_bin: Option<PathBuf>,
 
@@ -36,7 +36,7 @@ struct Args {
     #[arg(long)]
     print_hub_pubkey_for_seed: Option<String>,
 
-    /// Concurrent CNUR v2 sessions for Mode B GATE-NODE-AGG (default 64)
+    /// Concurrent CNUR v3 sessions for Mode B GATE-NODE-AGG (default 64)
     #[arg(long, default_value_t = 64)]
     sessions: usize,
 

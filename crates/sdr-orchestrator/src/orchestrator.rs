@@ -317,7 +317,7 @@ pub struct PathOrchestrator {
     cooldown_until_ms: Option<MonoMs>,
     reprobe_backoff_ms: MonoMs,
     next_reprobe_at_ms: Option<MonoMs>,
-    // CNUR 1200ms bind timer + 1222B QUIC Initial blackhole timer
+    // CNUR v3 1200ms bind timer + 1220B QUIC Initial blackhole timer
     bind_timer: Option<ActiveBindTimer>,
     quic_hs_timer: Option<ActiveQuicHandshakeTimer>,
     node_health: HashMap<String, RelayNodeHealth>,
@@ -570,7 +570,7 @@ impl PathOrchestrator {
                     let prefer_udp = self
                         .offered_legs
                         .iter()
-                        .find(|l| matches!(l.kind, PathLegKind::CnurV2 | PathLegKind::CnurV3))
+                        .find(|l| l.kind == PathLegKind::CnurV3)
                         .is_none_or(|l| !self.is_udp_blocked(&l.relay_id, now_ms));
                     let relay_id = self.offered_legs.first().map(|l| l.relay_id.clone());
                     self.outputs.push_back(PathOutput::StartRelayDial {
@@ -998,7 +998,7 @@ impl PathOrchestrator {
             });
         }
 
-        // 2. 86B BIND_ACK succeeded, but 1222B QUIC Initial blackholed -> parallel WSS rescue
+        // 2. 48..72B BIND_ACK succeeded, but 1220B QUIC Initial blackholed -> parallel WSS rescue
         if let Some(ref hs) = self.quic_hs_timer
             && now_ms >= hs.deadline_ms
         {

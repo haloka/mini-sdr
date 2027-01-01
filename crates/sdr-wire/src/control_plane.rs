@@ -102,16 +102,36 @@ pub fn is_valid_relay_ws_path(ws_path: &str, session_id: &str) -> bool {
     rest == session_id && is_valid_relay_session_id(session_id)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PathLegKind {
-    CnurV2,
     CnurV3,
     RelayWss,
-    DirectLan,
-    DirectWan,
-    #[serde(other)]
     Unknown,
+}
+
+impl Serialize for PathLegKind {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let s = match self {
+            Self::CnurV3 => "cnur_v3",
+            Self::RelayWss => "relay_wss",
+            Self::Unknown => "unknown",
+        };
+        serializer.serialize_str(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for PathLegKind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
+        match s.as_str() {
+            "cnur_v3" => Ok(Self::CnurV3),
+            "relay_wss" => Ok(Self::RelayWss),
+            "cnur_v2" => Err(serde::de::Error::custom(
+                "cnur_v2 leg kind has been retired; use cnur_v3 or relay_wss",
+            )),
+            _ => Ok(Self::Unknown),
+        }
+    }
 }
 
 /// Multi-path leg descriptor (Seam 2). Strictly forbids full URLs (SSRF guard: only relative `ws_path`).
@@ -338,15 +358,15 @@ pub fn validate_relay_open_response(resp: &SdrRelayOpenResponse) -> Result<(), W
                 .legs
                 .as_ref()
                 .is_some_and(|legs| legs.iter().any(|l| l.kind == PathLegKind::CnurV3));
-            let expected_token_len = if has_cnur_v3 { 8 } else { 16 };
-            if decode_strict_b64url(resp.udp_session_token_b64.as_str())?.len()
-                != expected_token_len
-            {
-                return Err(WireError::ControlPlane(if has_cnur_v3 {
-                    "CNUR v3 udp_session_token_b64 must decode to 8 bytes"
-                } else {
-                    "udp_session_token_b64 must decode to 16 bytes"
-                }));
+            if !has_cnur_v3 {
+                return Err(WireError::ControlPlane(
+                    "udp transport requires a cnur_v3 leg (cnur_v2 is retired)",
+                ));
+            }
+            if decode_strict_b64url(resp.udp_session_token_b64.as_str())?.len() != 8 {
+                return Err(WireError::ControlPlane(
+                    "CNUR v3 udp_session_token_b64 must decode to 8 bytes",
+                ));
             }
             if decode_strict_b64url(resp.udp_binding_key_b64.as_str())?.len() != 32 {
                 return Err(WireError::ControlPlane(
@@ -390,11 +410,9 @@ pub fn validate_relay_open_response(resp: &SdrRelayOpenResponse) -> Result<(), W
                     "udp single-transport response must not include relay_wss leg",
                 ));
             }
-            if resp.transport == "wss"
-                && matches!(leg.kind, PathLegKind::CnurV2 | PathLegKind::CnurV3)
-            {
+            if resp.transport == "wss" && leg.kind == PathLegKind::CnurV3 {
                 return Err(WireError::ControlPlane(
-                    "wss single-transport response must not include cnur leg",
+                    "wss single-transport response must not include cnur_v3 leg",
                 ));
             }
             if leg.kind == PathLegKind::CnurV3 {
@@ -456,6 +474,7 @@ pub struct SdrRelayMapNodeV3 {
     pub relay_ws_base_url: String,
     #[serde(default)]
     pub stun_addrs: Vec<String>,
+    #[serde(default)]
     pub udp_relay_addr: String,
     #[serde(default, skip_serializing_if = "is_none_or_empty_str")]
     pub udp_relay_v3_addr: Option<String>,

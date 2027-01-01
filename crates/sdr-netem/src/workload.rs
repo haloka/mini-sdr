@@ -670,7 +670,7 @@ pub async fn run_mixed_workload(
                 // transient 25 ms CTMC G-E burst.
                 let relay_loss_headroom = (1.0 - 1.5 * loss_f).clamp(0.68, 1.0);
                 let steady_relay_bps =
-                    ((relay_cap as f64) * relay_util * (1200.0 / 1222.0)) as usize;
+                    ((relay_cap as f64) * relay_util * (1200.0 / 1220.0)) as usize;
                 let eff_bps =
                     ((steady_relay_bps as f64) * relay_loss_headroom * bbr_pressure_scale) as usize;
                 let frame_cap = (eff_bps / (video_cfg.fps.max(1) as usize)).clamp(4_000, 1_500_000);

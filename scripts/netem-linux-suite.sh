@@ -94,12 +94,15 @@ run_node_agg_4vcpu() {
     local hub_pubkey
     hub_pubkey="$("$BENCH_BIN" --print-hub-pubkey-for-seed "$hub_seed_hex")"
 
+    local obf_key_b64="wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t8"
     ip netns exec ns_relay taskset -c 0-3 env \
         "${RELAY_ENV_PREFIX}_NODE_ID=${RELAY_NODE_ID}" \
         "${RELAY_ENV_PREFIX}_HOST=10.201.0.1" \
         "${RELAY_ENV_PREFIX}_ADDR=10.201.0.1:18080" \
         "${RELAY_ENV_PREFIX}_STUN_ADDR=10.201.0.1:3478" \
-        "${RELAY_ENV_PREFIX}_UDP_RELAY_ADDR=10.201.0.1:3478" \
+        "${RELAY_ENV_PREFIX}_UDP_RELAY_V3_LISTEN_ADDR=10.201.0.1:3479" \
+        "${RELAY_ENV_PREFIX}_UDP_RELAY_V3_ADDR=10.201.0.1:3479" \
+        "${RELAY_ENV_PREFIX}_UDP_RELAY_V3_OBF_KEY_B64=${obf_key_b64}" \
         "${RELAY_ENV_PREFIX}_STATE_DIR=${state_dir}" \
         "${RELAY_ENV_PREFIX}_HUB_PUBKEYS=${hub_pubkey}" \
         "${RELAY_ENV_PREFIX}_ALLOW_QUOTA_BOOTSTRAP=true" \
@@ -114,7 +117,7 @@ run_node_agg_4vcpu() {
     ip netns exec ns_ctrl "$BENCH_BIN" \
         --suite mode-b-node-agg \
         --relay-http 10.201.0.1:18080 \
-        --relay-udp 10.201.0.1:3478 \
+        --relay-udp 10.201.0.1:3479 \
         --hub-seed-hex "$hub_seed_hex" \
         --client-bind-ips 10.201.0.10:64 \
         --sessions 64 \

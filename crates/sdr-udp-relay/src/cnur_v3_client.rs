@@ -13,13 +13,23 @@ use sdr_wire::{
     CnurV3RoleSubkeys, CnurV3Token, decode_v3_r2c_ctrl_or_data, encode_v3_bind_confirm,
     encode_v3_bind_req, encode_v3_data_frame, normalize_udp_addr,
 };
+use thiserror::Error;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
-use crate::client::RelayClientError;
 use crate::io::UdpDatagramIo;
 use crate::mux::RelaySlotGuard;
 use crate::pool::LeasedPacketBuf;
+
+#[derive(Debug, Error)]
+pub enum RelayClientError {
+    #[error("IO error: {0}")]
+    Io(#[from] io::Error),
+    #[error("CNUR protocol error: {0}")]
+    Protocol(String),
+    #[error("CNUR handshake timed out after {0:?}")]
+    HandshakeTimeout(Duration),
+}
 
 /// RTT-adaptive CNUR v3 bind retransmit offsets (ms) before ±10% CSPRNG jitter`).
 pub const CNUR_V3_BIND_OFFSETS_METRO_MS: [u64; 8] = [0, 28, 70, 125, 195, 280, 380, 500];

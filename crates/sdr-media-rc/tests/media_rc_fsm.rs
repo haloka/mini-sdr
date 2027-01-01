@@ -861,3 +861,13 @@ fn hid_tx_out_of_order_dual_leg_pong_never_rolls_back_failsafe_generation() {
         4
     ));
 }
+
+#[test]
+fn video_relay_cap_uses_cnur_v3_1200_over_1220_wire_ratio() {
+    // 1_000_000 B/s relay cap with Startup beta_relay=0.90 and seed_bps=1_000_000:
+    // CNUR v3 ratio = 1200/1220 -> floor(0.90 * 1_000_000 * 1200 / 1220) = 885_245 B/s
+    // (retired CNUR v2 ratio 1200/1222 would have yielded 883_797 B/s).
+    let (target_bps, phase, _) = compute_video_target_bps(VideoPacerConfig::relay_capped(1_000_000), None);
+    assert_eq!(phase, sdr_quic::BbrPhase::Startup);
+    assert_eq!(target_bps, 885_245);
+}

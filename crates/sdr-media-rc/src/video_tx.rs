@@ -1,12 +1,17 @@
 use std::sync::Arc;
 
 use sdr_quic::{BbrPhase, SdrBbrSharedState};
-use sdr_wire::{VideoCodecId, VideoFeedbackDatagramV1, VideoFeedbackKind};
+use sdr_wire::{
+    CNUR_V3_MAX_QUIC_PAYLOAD_BYTES, CNUR_V3_MAX_WIRE_BYTES, VideoCodecId, VideoFeedbackDatagramV1,
+    VideoFeedbackKind,
+};
 
 pub const MIN_IDR_INTERVAL_MS: u64 = 250;
 pub const VIDEO_PACE_SLICE_BYTES: usize = 16 * 1024;
 pub const VIDEO_PACE_BURST_BYTES: usize = 64 * 1024;
 pub const MAX_PROBE_PADDING_PER_ROUND_BYTES: usize = 256 * 1024;
+const CNUR_V3_PAYLOAD_TO_WIRE_RATIO: f64 =
+    (CNUR_V3_MAX_QUIC_PAYLOAD_BYTES as f64) / (CNUR_V3_MAX_WIRE_BYTES as f64);
 
 #[derive(Clone, Copy, Debug)]
 pub struct VideoPacerConfig {
@@ -73,7 +78,8 @@ pub fn compute_video_target_bps(
     let left = (alpha_pace * (b_est_bps as f64)).floor() as u64;
     let target = match cfg.relay_dir_cap_bps {
         Some(r_dir) => {
-            let right = (beta_relay * (r_dir as f64) * (1200.0 / 1222.0)).floor() as u64;
+            let right =
+                (beta_relay * (r_dir as f64) * CNUR_V3_PAYLOAD_TO_WIRE_RATIO).floor() as u64;
             left.min(right)
         }
         None => left,
@@ -315,21 +321,28 @@ impl VideoSenderState {
 
     /// Computes how many `0x08` low-priority (`-10`) probe padding bytes are needed during a
     /// `ProbeBwProbeUp` round when static screen video bytes fall short of `1.25 * B_max * max(srtt, 12ms)`.
-    /// Respects relay directional cap (`0.95 * R_dir_cap * 1200/1222`) so active relay streams are
+    /// Respects relay directional cap (`0.95 * R_dir_cap * 1200/1220`) so active relay streams are
     /// NEVER over-stuffed with probe padding!
     #[must_use]
     pub fn compute_probe_up_padding_bytes(&self, video_bytes_sent_this_round: usize) -> usize {
         let Some(ref bbr) = self.bbr else {
             return 0;
         };
-        let snap = bbr.snapshot();
+        self.compute_probe_up_padding_bytes_for_snapshot(bbr.snapshot(), video_bytes_sent_this_round)
+    }
+
+    fn compute_probe_up_padding_bytes_for_snapshot(
+        &self,
+        snap: sdr_quic::SdrBbrSnapshot,
+        video_bytes_sent_this_round: usize,
+    ) -> usize {
         if snap.phase != BbrPhase::ProbeBwProbeUp {
             return 0;
         }
         let dt_s = (snap.srtt_us as f64 / 1_000_000.0).max(0.012);
         let mut target_bps = 1.25 * (snap.b_max_bps as f64);
         if let Some(r_dir) = self.cfg.pacer.relay_dir_cap_bps {
-            let relay_probe_cap = 0.95 * (r_dir as f64) * (1200.0 / 1222.0);
+            let relay_probe_cap = 0.95 * (r_dir as f64) * CNUR_V3_PAYLOAD_TO_WIRE_RATIO;
             target_bps = target_bps.min(relay_probe_cap);
         }
         let budget = (target_bps * dt_s).ceil() as usize;
@@ -343,5 +356,48 @@ impl VideoSenderState {
             .stats
             .probe_padding_bytes_sent
             .saturating_add(bytes as u64);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sdr_quic::SdrBbrSnapshot;
+
+    #[test]
+    fn probe_up_padding_relay_cap_uses_cnur_v3_1200_over_1220_wire_ratio() {
+        let sender = VideoSenderState::new(
+            VideoSenderConfig {
+                pacer: VideoPacerConfig::relay_capped(1_000_000),
+                d_base_ms: 40,
+            },
+            None,
+        );
+        let probe_up_snap = SdrBbrSnapshot {
+            b_max_bps: 2_000_000,
+            min_rtt_us: 100_000,
+            srtt_us: 100_000,
+            cwnd_bytes: 256 * 1024,
+            in_flight_bytes: 0,
+            loss_rate_ppm: 0,
+            phase: BbrPhase::ProbeBwProbeUp,
+            has_rtt_sample: true,
+        };
+        // relay_probe_cap = 0.95 * 1_000_000 * (1200 / 1220) = 934_426.2295...
+        // budget over 100ms = ceil(93_442.62295...) = 93_443 B; minus 10_000 B sent = 83_443 B
+        // (retired CNUR v2 ratio 1200/1222 would have yielded 93_290 - 10_000 = 83_290 B).
+        assert_eq!(
+            sender.compute_probe_up_padding_bytes_for_snapshot(probe_up_snap, 10_000),
+            83_443
+        );
+
+        let cruise_snap = SdrBbrSnapshot {
+            phase: BbrPhase::ProbeBwCruise,
+            ..probe_up_snap
+        };
+        assert_eq!(
+            sender.compute_probe_up_padding_bytes_for_snapshot(cruise_snap, 0),
+            0
+        );
     }
 }

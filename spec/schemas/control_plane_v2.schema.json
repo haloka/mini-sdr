@@ -11,7 +11,27 @@
       "minItems": 5,
       "items": {
         "type": "object",
-        "required": ["id", "tier", "message_type", "json"]
+        "required": ["id", "tier", "message_type", "json"],
+        "properties": {
+          "json": {
+            "type": "object",
+            "properties": {
+              "legs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["leg_id", "kind"],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["cnur_v3", "relay_wss"]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

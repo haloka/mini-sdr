@@ -1,10 +1,10 @@
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use sdr_wire::{CNUR_DATA_HEADER_BYTES, CNUR_SESSION_TOKEN_BYTES, encode_data_header_into};
+use sdr_wire::CNUR_V3_DATA_HEADER_BYTES;
 
 pub const PACKET_BUF_BLOCK_BYTES: usize = 2048;
-pub const CNUR_HEADROOM_BYTES: usize = CNUR_DATA_HEADER_BYTES; // 22 B
+pub const CNUR_HEADROOM_BYTES: usize = CNUR_V3_DATA_HEADER_BYTES; // 20 B
 pub const MAX_IDLE_POOL_BLOCKS: usize = 1024; // 2 MiB idle cap
 pub const MAX_IN_FLIGHT_POOL_BLOCKS: usize = 4096; // 8 MiB global in-flight hard cap
 
@@ -26,7 +26,7 @@ struct PoolInner {
     max_idle: usize,
 }
 
-/// Bounded zero-allocation hot-path packet buffer pool with 22-byte CNUR headroom reservation
+/// Bounded zero-allocation hot-path packet buffer pool with 20-byte CNUR v3 headroom reservation
 /// and an atomic global in-flight hard cap (`MAX_IN_FLIGHT_POOL_BLOCKS = 4096` = 8 MiB).
 #[derive(Clone, Debug)]
 pub struct PacketBufPool {
@@ -118,8 +118,8 @@ pub struct LeasedPacketBuf {
 }
 
 impl LeasedPacketBuf {
-    /// Copies a payload into `[22 .. 22 + payload.len()]`, leaving 22 bytes of headroom for
-    /// zero-allocation in-place CNUR `0x04 DATA` header stamping.
+    /// Copies a payload into `[20 .. 20 + payload.len()]`, leaving 20 bytes of headroom for
+    /// zero-allocation in-place CNUR v3 data header framing.
     pub fn write_with_cnur_headroom(&mut self, payload: &[u8]) -> bool {
         if CNUR_HEADROOM_BYTES + payload.len() > PACKET_BUF_BLOCK_BYTES {
             return false;
@@ -129,25 +129,6 @@ impl LeasedPacketBuf {
         self.start = CNUR_HEADROOM_BYTES;
         self.len = payload.len();
         true
-    }
-
-    /// Stamps the 22-byte CNUR `0x04 DATA` header in-place into `[0..22]` and exposes the full
-    /// wire frame `[0 .. 22 + payload_len]`.
-    pub fn stamp_cnur_data_header_in_place(
-        &mut self,
-        session_token: &[u8; CNUR_SESSION_TOKEN_BYTES],
-    ) -> Option<&[u8]> {
-        if self.start != CNUR_HEADROOM_BYTES {
-            return None;
-        }
-        let b = self.buf.as_mut().expect("buf present");
-        let hdr: &mut [u8; CNUR_DATA_HEADER_BYTES] = (&mut b[0..CNUR_DATA_HEADER_BYTES])
-            .try_into()
-            .expect("22B header slice");
-        encode_data_header_into(hdr, session_token);
-        self.start = 0;
-        self.len += CNUR_DATA_HEADER_BYTES;
-        Some(&b[0..self.len])
     }
 
     /// Copies raw bytes starting at offset 0 (used for inbound demuxed QUIC packets).

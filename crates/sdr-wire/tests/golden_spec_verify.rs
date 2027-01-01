@@ -10,16 +10,6 @@ use serde_json::Value;
 
 const GOLDEN_FILES: &[(&str, usize, &str, &[&str])] = &[
     (
-        "01_cnur_v2_wire_and_domains.json",
-        3,
-        "6792fc05275900e961129195aee4423bc6597ad9cceedddfe03285951ab4a4ce",
-        &[
-            "1A_cnime_v2_fixed_cookie_compat",
-            "1B_cnime_v2_computed_cookie_and_data_rewrite",
-            "1C_custom_domain_minisdr_v2",
-        ],
-    ),
-    (
         "02_app_frame_header_v1.json",
         7,
         "04134be30143b0418f8ef7a89d3d5efccdc70b1add801df090ce1dbe2d6a1785",
@@ -61,7 +51,7 @@ const GOLDEN_FILES: &[(&str, usize, &str, &[&str])] = &[
     (
         "05_control_plane_quota_and_legs_v2.json",
         5,
-        "cc69be72673db5cb06a385d11924e0df86fcee93a9db505a9d65277369aa1226",
+        "b9edfa6b399eb737a0afe4563ace173f77e1ef6efe2547c82a943b4303bfa794",
         &[
             "5A_ime_free_relay_open_response",
             "5B_ime_free_signal_relay_invite",
@@ -219,191 +209,18 @@ fn load_and_verify_golden(
 }
 
 #[test]
-fn verify_all_eight_golden_digests_and_57_vectors() {
+fn verify_all_seven_golden_digests_and_54_vectors() {
     let mut total = 0_usize;
     for &(fname, count, sha, ids) in GOLDEN_FILES {
         let val = load_and_verify_golden(fname, count, sha, ids);
         total += val["vectors"].as_array().unwrap().len();
     }
-    assert_eq!(total, 57);
-}
-
-#[test]
-fn verify_golden_01_cnur_v2_wire_and_domains() {
-    let (fname, count, sha, ids) = GOLDEN_FILES[0];
-    let doc = load_and_verify_golden(fname, count, sha, ids);
-    let vecs = doc["vectors"].as_array().unwrap();
-
-    // 1A
-    let v1a = &vecs[0];
-    let dom_1a = CnurDomainConfig {
-        cookie_domain: v1a["domains"]["cookie_ascii_nul"]
-            .as_str()
-            .unwrap()
-            .as_bytes()
-            .to_vec(),
-        confirm_domain: v1a["domains"]["confirm_ascii_nul"]
-            .as_str()
-            .unwrap()
-            .as_bytes()
-            .to_vec(),
-        ack_domain: v1a["domains"]["ack_ascii_nul"]
-            .as_str()
-            .unwrap()
-            .as_bytes()
-            .to_vec(),
-    };
-    assert_eq!(dom_1a, CnurDomainConfig::cnime_v2_compat());
-    let caller_tok: [u8; 16] = hex_decode(v1a["caller_token_hex"].as_str().unwrap())
-        .try_into()
-        .unwrap();
-    let binding_key: [u8; 32] = hex_decode(v1a["caller_binding_key_hex"].as_str().unwrap())
-        .try_into()
-        .unwrap();
-    let nonce: [u8; 16] = hex_decode(v1a["client_nonce_hex"].as_str().unwrap())
-        .try_into()
-        .unwrap();
-    let cookie: [u8; 24] = hex_decode(v1a["fixed_cookie_hex"].as_str().unwrap())
-        .try_into()
-        .unwrap();
-    let seq = v1a["seq_u64"].as_u64().unwrap();
-    let flags = v1a["role_u8"].as_u64().unwrap() as u8;
-
-    let req = encode_bind_req(&caller_tok, &nonce, seq).unwrap();
-    assert_eq!(
-        hex_encode(&req),
-        v1a["expected_bind_req_64b_hex"].as_str().unwrap()
-    );
-    let decoded_req = decode_bind_req(&req).unwrap();
-    assert_eq!(decoded_req.rebind_seq, seq);
-
-    let confirm_mac =
-        compute_cnur_confirm_mac(&dom_1a, &binding_key, &nonce, &cookie, seq, &caller_tok);
-    assert_eq!(
-        hex_encode(&confirm_mac),
-        v1a["expected_confirm_mac_16b_hex"].as_str().unwrap()
-    );
-    let confirm =
-        encode_bind_confirm(&dom_1a, &caller_tok, &binding_key, &nonce, &cookie, seq).unwrap();
-    assert_eq!(
-        hex_encode(&confirm),
-        v1a["expected_bind_confirm_86b_hex"].as_str().unwrap()
-    );
-    decode_and_verify_bind_confirm(&dom_1a, &confirm, &binding_key).unwrap();
-
-    let ack_mac = compute_cnur_ack_mac(&dom_1a, &binding_key, seq, flags, &caller_tok);
-    assert_eq!(
-        hex_encode(&ack_mac),
-        v1a["expected_ack_mac_16b_hex"].as_str().unwrap()
-    );
-    let ack = encode_bind_ack(&dom_1a, &caller_tok, &binding_key, seq, flags).unwrap();
-    assert_eq!(
-        hex_encode(&ack),
-        v1a["expected_bind_ack_47b_hex"].as_str().unwrap()
-    );
-    let decoded_ack =
-        decode_and_verify_bind_ack(&dom_1a, &ack, &caller_tok, &binding_key).unwrap();
-    assert!(decoded_ack.peer_bound());
-
-    // 1B
-    let v1b = &vecs[1];
-    let cookie_secret: [u8; 32] = hex_decode(v1b["cookie_secret_hex"].as_str().unwrap())
-        .try_into()
-        .unwrap();
-    let client_ip: IpAddr = v1b["client_ip"].as_str().unwrap().parse().unwrap();
-    let client_port = v1b["client_port"].as_u64().unwrap() as u16;
-    let bucket = v1b["cookie_bucket_30s"].as_u64().unwrap();
-    let callee_tok: [u8; 16] = hex_decode(v1b["callee_token_hex"].as_str().unwrap())
-        .try_into()
-        .unwrap();
-
-    let computed_cookie = compute_cnur_cookie24(
-        &dom_1a,
-        &cookie_secret,
-        SocketAddr::new(client_ip, client_port),
-        &caller_tok,
-        &nonce,
-        seq,
-        bucket,
-    );
-    assert_eq!(
-        hex_encode(&computed_cookie),
-        v1b["expected_computed_cookie_24b_hex"].as_str().unwrap()
-    );
-    let challenge = encode_bind_challenge(&caller_tok, &nonce, &computed_cookie);
-    assert_eq!(
-        hex_encode(&challenge),
-        v1b["expected_bind_challenge_62b_hex"].as_str().unwrap()
-    );
-    assert_eq!(decode_bind_challenge(&challenge).unwrap().cookie, computed_cookie);
-
-    let confirm_1b = encode_bind_confirm(
-        &dom_1a,
-        &caller_tok,
-        &binding_key,
-        &nonce,
-        &computed_cookie,
-        seq,
-    )
-    .unwrap();
-    assert_eq!(
-        hex_encode(&confirm_1b),
-        v1b["expected_bind_confirm_86b_hex"].as_str().unwrap()
-    );
-    let payload = hex_decode(v1b["sample_quic_short_hdr_payload_16b_hex"].as_str().unwrap());
-    let caller_data =
-        encode_data_frame(&caller_tok, &payload, CNUR_MAX_DATA_PAYLOAD_BYTES).unwrap();
-    assert_eq!(
-        hex_encode(&caller_data),
-        v1b["expected_caller_to_relay_data_38b_hex"].as_str().unwrap()
-    );
-    assert_eq!(
-        decode_data_frame(&caller_data, &caller_tok).unwrap(),
-        payload.as_slice()
-    );
-    let callee_data =
-        encode_data_frame(&callee_tok, &payload, CNUR_MAX_DATA_PAYLOAD_BYTES).unwrap();
-    assert_eq!(
-        hex_encode(&callee_data),
-        v1b["expected_relay_to_callee_data_38b_hex"].as_str().unwrap()
-    );
-    assert_eq!(
-        cnur_billed_bytes(caller_data.len()),
-        v1b["expected_billed_bytes"].as_u64().unwrap() as usize
-    );
-
-    // 1C
-    let v1c = &vecs[2];
-    let dom_1c = CnurDomainConfig::minisdr_v2();
-    let cookie_1c = compute_cnur_cookie24(
-        &dom_1c,
-        &cookie_secret,
-        SocketAddr::new(client_ip, client_port),
-        &caller_tok,
-        &nonce,
-        seq,
-        bucket,
-    );
-    assert_eq!(
-        hex_encode(&cookie_1c),
-        v1c["expected_computed_cookie_24b_hex"].as_str().unwrap()
-    );
-    let confirm_mac_1c =
-        compute_cnur_confirm_mac(&dom_1c, &binding_key, &nonce, &cookie_1c, seq, &caller_tok);
-    assert_eq!(
-        hex_encode(&confirm_mac_1c),
-        v1c["expected_confirm_mac_16b_hex"].as_str().unwrap()
-    );
-    let ack_mac_1c = compute_cnur_ack_mac(&dom_1c, &binding_key, seq, flags, &caller_tok);
-    assert_eq!(
-        hex_encode(&ack_mac_1c),
-        v1c["expected_ack_mac_16b_hex"].as_str().unwrap()
-    );
+    assert_eq!(total, 54);
 }
 
 #[test]
 fn verify_golden_02_app_frame_header_v1() {
-    let (fname, count, sha, ids) = GOLDEN_FILES[1];
+    let (fname, count, sha, ids) = GOLDEN_FILES[0];
     let doc = load_and_verify_golden(fname, count, sha, ids);
     let vecs = doc["vectors"].as_array().unwrap();
 
@@ -455,7 +272,7 @@ fn verify_golden_02_app_frame_header_v1() {
 
 #[test]
 fn verify_golden_03_video_uni_stream_v1() {
-    let (fname, count, sha, ids) = GOLDEN_FILES[2];
+    let (fname, count, sha, ids) = GOLDEN_FILES[1];
     let doc = load_and_verify_golden(fname, count, sha, ids);
     let vecs = doc["vectors"].as_array().unwrap();
 
@@ -540,7 +357,7 @@ fn verify_golden_03_video_uni_stream_v1() {
 
 #[test]
 fn verify_golden_04_hid_datagram_snapshot_v1() {
-    let (fname, count, sha, ids) = GOLDEN_FILES[3];
+    let (fname, count, sha, ids) = GOLDEN_FILES[2];
     let doc = load_and_verify_golden(fname, count, sha, ids);
     let vecs = doc["vectors"].as_array().unwrap();
 
@@ -641,7 +458,7 @@ fn verify_golden_04_hid_datagram_snapshot_v1() {
 
 #[test]
 fn verify_golden_05_control_plane_quota_and_legs_v2() {
-    let (fname, count, sha, ids) = GOLDEN_FILES[4];
+    let (fname, count, sha, ids) = GOLDEN_FILES[3];
     let doc = load_and_verify_golden(fname, count, sha, ids);
     let vecs = doc["vectors"].as_array().unwrap();
 
@@ -682,8 +499,10 @@ fn verify_golden_05_control_plane_quota_and_legs_v2() {
             "SignalRelayInvite" => {
                 let parsed: SdrRelayInvite = serde_json::from_value(json_val.clone()).unwrap();
                 let dbg = format!("{parsed:?}");
-                assert!(!dbg.contains(parsed.udp_session_token_b64.as_str()));
-                assert!(!dbg.contains(parsed.udp_binding_key_b64.as_str()));
+                if !parsed.udp_session_token_b64.is_empty() {
+                    assert!(!dbg.contains(parsed.udp_session_token_b64.as_str()));
+                    assert!(!dbg.contains(parsed.udp_binding_key_b64.as_str()));
+                }
                 if v["must_omit_all_rc_extension_fields"]
                     .as_bool()
                     .unwrap_or(false)
@@ -697,6 +516,22 @@ fn verify_golden_05_control_plane_quota_and_legs_v2() {
         }
     }
 
+    // Explicitly reject retired "cnur_v2" leg kind during deserialization.
+    let v2_leg_err = serde_json::from_str::<PathLegDescriptor>(
+        r#"{"leg_id":1,"kind":"cnur_v2","priority":350,"max_quic_mtu":1200}"#,
+    );
+    assert!(v2_leg_err.is_err(), "retired cnur_v2 leg kind must be rejected");
+
+    // Explicitly reject legacy v2-style UDP RelayOpenResponse (no cnur_v3 leg / 16B token).
+    let legacy_v2_open: SdrRelayOpenResponse = serde_json::from_str(
+        r#"{"protocol_version":2,"transport":"udp","session_id":"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8","relay_id":"relay-1","ws_path":"","expires_at":"2026-12-30T01:00:10Z","expires_in_s":10,"max_frame_bytes":2048,"pair_timeout_s":10,"idle_timeout_s":60,"max_lifetime_s":1800,"udp_addr":"203.0.113.50:3478","udp_session_token_b64":"EBESExQVFhcYGRobHB0eHw","udp_binding_key_b64":"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8","udp_max_payload_bytes":1232,"udp_idle_timeout_s":60}"#,
+    )
+    .unwrap();
+    assert!(
+        validate_relay_open_response(&legacy_v2_open).is_err(),
+        "UDP RelayOpenResponse without cnur_v3 leg must fail validation"
+    );
+
     // Verify Seam 2 unknown future leg kind safely deserializes to PathLegKind::Unknown.
     let unknown_leg: PathLegDescriptor = serde_json::from_str(
         r#"{"leg_id":9,"kind":"quic_multipath_v9","priority":50,"max_quic_mtu":1350}"#,
@@ -707,7 +542,7 @@ fn verify_golden_05_control_plane_quota_and_legs_v2() {
 
 #[test]
 fn verify_golden_06_wire_level_fec_parity_and_harq_feedback() {
-    let (fname, count, sha, ids) = GOLDEN_FILES[5];
+    let (fname, count, sha, ids) = GOLDEN_FILES[4];
     let doc = load_and_verify_golden(fname, count, sha, ids);
     let vecs = doc["vectors"].as_array().unwrap();
 
@@ -769,7 +604,7 @@ fn verify_golden_06_wire_level_fec_parity_and_harq_feedback() {
 
 #[test]
 fn verify_golden_07_cnur_v3_wire_all_12_vectors() {
-    let (fname, count, sha, ids) = GOLDEN_FILES[6];
+    let (fname, count, sha, ids) = GOLDEN_FILES[5];
     let doc = load_and_verify_golden(fname, count, sha, ids);
     let vecs = doc["vectors"].as_array().unwrap();
 

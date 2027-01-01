@@ -9,7 +9,7 @@ use tokio::net::UdpSocket as TokioUdpSocket;
 
 pub const DEFAULT_UDP_SOCKET_BUFFER_BYTES: usize = 4 * 1024 * 1024;
 
-/// Safe (`#![forbid(unsafe_code)]`) batch UDP datagram I/O abstraction used by `CnurUdpRelayClient`.
+/// Safe (`#![forbid(unsafe_code)]`) batch UDP datagram I/O abstraction used by `CnurV3UdpRelayClient`.
 /// Enables both OS GRO/GSO sockets (`OsQuinnUdpIo`) and deterministic Mode A impaired proxies.
 pub trait UdpDatagramIo: Send + Sync + std::fmt::Debug + 'static {
     fn local_addr(&self) -> io::Result<SocketAddr>;

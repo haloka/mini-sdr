@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 
 pub mod app_header;
-pub mod cnur;
 pub mod cnur_v3;
 pub mod control_plane;
 pub mod crc;
@@ -15,22 +14,6 @@ pub use app_header::{
     FEC_PARITY_MIN_WIRE_BYTES, FEC_PARITY_SUBHEADER_BYTES, FEC_VIRTUAL_ROW_PREFIX_BYTES,
     FLAG_END_OF_FRAME, FLAG_FEC_ENABLED, FLAG_HEARTBEAT, FLAG_HID_HAS_ABS_POINTER,
     FLAG_KEYFRAME_OR_SNAPSHOT, FecParityPacketV1, FecParitySubheaderV1, SdrAppFrameHeaderV1,
-};
-pub use cnur::{
-    CNUR_ACK_DOMAIN_CNIME_V2, CNUR_ACK_DOMAIN_MINISDR_V2, CNUR_BILLING_OVERHEAD_BYTES,
-    CNUR_BIND_ACK_BYTES, CNUR_BIND_CHALLENGE_BYTES, CNUR_BIND_CONFIRM_BYTES,
-    CNUR_BIND_FLAG_PEER_BOUND, CNUR_BIND_REQ_BYTES, CNUR_BINDING_KEY_BYTES,
-    CNUR_CONFIRM_DOMAIN_CNIME_V2, CNUR_CONFIRM_DOMAIN_MINISDR_V2, CNUR_COOKIE_BYTES,
-    CNUR_COOKIE_DOMAIN_CNIME_V2, CNUR_COOKIE_DOMAIN_MINISDR_V2, CNUR_DATA_HEADER_BYTES,
-    CNUR_MAC_BYTES, CNUR_MAGIC, CNUR_MAX_DATA_PAYLOAD_BYTES, CNUR_MAX_WIRE_BYTES,
-    CNUR_NONCE_BYTES, CNUR_SESSION_TOKEN_BYTES, CNUR_TYPE_BIND_ACK, CNUR_TYPE_BIND_CHALLENGE,
-    CNUR_TYPE_BIND_CONFIRM, CNUR_TYPE_BIND_REQ, CNUR_TYPE_DATA, CNUR_VERSION, CnurBindAck,
-    CnurBindChallenge, CnurBindConfirm, CnurBindReq, CnurBindingKey, CnurDomainConfig,
-    CnurSessionToken, cnur_billed_bytes, compute_cnur_ack_mac, compute_cnur_confirm_mac,
-    compute_cnur_cookie24, decode_and_verify_bind_ack, decode_and_verify_bind_confirm,
-    decode_bind_challenge, decode_bind_req, decode_data_frame, encode_bind_ack,
-    encode_bind_challenge, encode_bind_confirm, encode_bind_req, encode_data_frame,
-    encode_data_header_into, normalize_udp_addr,
 };
 pub use cnur_v3::{
     Blake2sState, CNUR_V3_BILLING_OVERHEAD_BYTES, CNUR_V3_BIND_ACK_MAX_BYTES,
@@ -49,6 +32,7 @@ pub use cnur_v3::{
     decode_v3_c2r_control, decode_v3_data_frame, decode_v3_r2c_control,
     decode_v3_r2c_ctrl_or_data, encode_v3_bind_ack, encode_v3_bind_challenge,
     encode_v3_bind_confirm, encode_v3_bind_req, encode_v3_data_frame, encode_v3_data_in_place,
+    normalize_udp_addr,
 };
 pub use control_plane::{
     FrozenImeFreeRelayOpenResponse, FrozenImeFreeSignalRelayInvite, MAX_RELAY_MAX_FRAME_BYTES,

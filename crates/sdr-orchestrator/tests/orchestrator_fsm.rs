@@ -92,7 +92,7 @@ fn cnur_1200ms_timer_starts_at_bind_req_and_blackhole_triggers_parallel_wss() {
     drain_outputs(&mut orch);
     assert!(!orch.is_udp_blocked("relay-1", 5_001));
 
-    // 2. 86B BIND_ACK succeeds, but 1222B QUIC Initial blackholed twice -> parallel WSS + 5min blackhole mark.
+    // 2. 48..72B BIND_ACK succeeds, but 1220B QUIC Initial blackholed twice -> parallel WSS + 5min blackhole mark.
     for attempt in 0..2 {
         let base = 10_000 + attempt * 10_000;
         orch.handle_input(
@@ -135,11 +135,11 @@ fn monotonic_30m_mbb_renewal_and_peer_revoked_offline_reconciliation() {
             hard_expire_in_ms: 1_800_000,
             legs: vec![PathLegDescriptor {
                 leg_id: 1,
-                kind: PathLegKind::CnurV2,
+                kind: PathLegKind::CnurV3,
                 relay_id: "relay-1".to_owned(),
-                udp_addr: Some("203.0.113.50:3478".to_owned()),
+                udp_addr: Some("203.0.113.50:3479".to_owned()),
                 ws_path: None,
-                priority: 350,
+                priority: 320,
                 max_quic_mtu: 1200,
                 directional_rate_bytes_per_sec: Some(4_194_304),
                 directional_burst_bytes: Some(1_048_576),
@@ -373,7 +373,7 @@ fn orchestrator_secondary_mbb_replacement_promotion_migration_and_cnur_v3_block(
         "promoted relay secondary must preserve 30m HardExpireAt renewal"
     );
 
-    // 3. DirectProbeFailed must respect UDP block cache for PathLegKind::CnurV3 (not just CnurV2)!
+    // 3. DirectProbeFailed must respect UDP block cache for PathLegKind::CnurV3!
     let mut orch2 = PathOrchestrator::new([0xAA; 48], [0x44; 16], Arc::new(RemoteControlLifecyclePolicy));
     orch2.handle_input(0, PathInput::LifecycleChanged(LifecycleMode::Active));
     let _ = drain_outputs(&mut orch2);

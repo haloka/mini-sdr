@@ -767,3 +767,252 @@ async fn cnur_v3_rebind_outage_past_500ms_resets_and_heals_on_nat_port_change() 
     handle_b.abort();
     relay_task.abort();
 }
+
+#[test]
+fn packet_buf_pool_enforces_4096_hard_in_flight_cap() {
+    use sdr_udp_relay::MAX_IN_FLIGHT_POOL_BLOCKS;
+    let pool = PacketBufPool::new();
+    let mut held = Vec::with_capacity(MAX_IN_FLIGHT_POOL_BLOCKS);
+    for _ in 0..MAX_IN_FLIGHT_POOL_BLOCKS {
+        held.push(pool.try_lease().expect("within 4096 cap"));
+    }
+    assert_eq!(pool.stats().in_flight, MAX_IN_FLIGHT_POOL_BLOCKS);
+    assert!(pool.try_lease().is_none(), "4097th lease must fail closed");
+    assert_eq!(pool.stats().pool_exhausted_drops, 1);
+
+    held.pop();
+    assert_eq!(pool.stats().in_flight, MAX_IN_FLIGHT_POOL_BLOCKS - 1);
+    assert!(pool.try_lease().is_some());
+}
+
+#[tokio::test]
+async fn relay_mux_slot_registry_matches_exact_addr_not_cidr() {
+    let pool = PacketBufPool::new();
+    let (_mux, handle) = SdrRelayMuxSocket::bind(
+        SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+        pool,
+        None,
+    )
+    .unwrap();
+    let registry = handle.registry();
+    let fake_ip_tun = SocketAddr::from((Ipv4Addr::new(198, 18, 99, 77), 443));
+    assert!(!registry.is_registered_relay_slot(fake_ip_tun));
+
+    let slot = handle.allocate_relay_slot().unwrap();
+    let vaddr = slot.virtual_addr();
+    assert!(registry.is_registered_relay_slot(vaddr));
+    assert!(!registry.is_registered_relay_slot(fake_ip_tun));
+
+    drop(slot);
+    assert!(!registry.is_registered_relay_slot(vaddr));
+}
+
+#[tokio::test]
+async fn gro_3_segment_coalesced_slab_demuxes_cleanly_over_cnur_v3() {
+    use quinn::AsyncUdpSocket;
+    use sdr_wire::{CNUR_V3_MAX_QUIC_PAYLOAD_BYTES, CnurV3Direction, encode_v3_data_frame};
+    use std::collections::VecDeque;
+    use std::io::IoSliceMut;
+    use std::sync::Mutex;
+    use std::task::{Context, Poll, Waker};
+
+    #[derive(Debug)]
+    struct MockGroSlabIo {
+        local: SocketAddr,
+        relay: SocketAddr,
+        role_tok: [u8; 8],
+        subkeys: CnurV3RoleSubkeys,
+        cookie: [u8; 24],
+        rx_queue: Mutex<VecDeque<(Vec<u8>, usize)>>,
+        waker: Mutex<Option<Waker>>,
+    }
+
+    impl MockGroSlabIo {
+        fn enqueue_rx(&self, slab: Vec<u8>, stride: usize) {
+            self.rx_queue.lock().unwrap().push_back((slab, stride));
+            if let Some(w) = self.waker.lock().unwrap().take() {
+                w.wake();
+            }
+        }
+    }
+
+    impl UdpDatagramIo for MockGroSlabIo {
+        fn local_addr(&self) -> std::io::Result<SocketAddr> {
+            Ok(self.local)
+        }
+        fn gro_segments(&self) -> usize {
+            4
+        }
+        fn max_gso_segments(&self) -> usize {
+            1
+        }
+        fn try_recv_batch(
+            &self,
+            bufs: &mut [IoSliceMut<'_>],
+            meta: &mut [quinn::udp::RecvMeta],
+        ) -> std::io::Result<usize> {
+            let mut q = self.rx_queue.lock().unwrap();
+            let mut count = 0;
+            while count < bufs.len() && count < meta.len() {
+                let Some((slab, stride)) = q.pop_front() else {
+                    break;
+                };
+                bufs[count][..slab.len()].copy_from_slice(&slab);
+                meta[count] = quinn::udp::RecvMeta {
+                    addr: self.relay,
+                    len: slab.len(),
+                    stride,
+                    ecn: None,
+                    dst_ip: None,
+                };
+                count += 1;
+            }
+            if count == 0 {
+                Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
+            } else {
+                Ok(count)
+            }
+        }
+        fn try_send_transmit(&self, transmit: &Transmit<'_>) -> std::io::Result<()> {
+            if let Some(ctrl) = decode_v3_c2r_control(&self.subkeys, transmit.contents) {
+                let srv_nonce = [0x99_u8; 12];
+                match ctrl {
+                    CnurV3C2rControlPacket::BindReq(req) => {
+                        let ch = encode_v3_bind_challenge(
+                            &self.subkeys,
+                            &self.role_tok,
+                            &srv_nonce,
+                            &req.nonce16,
+                            &self.cookie,
+                            0,
+                            &[],
+                        )
+                        .unwrap();
+                        let len = ch.len();
+                        self.enqueue_rx(ch, len);
+                    }
+                    CnurV3C2rControlPacket::BindConfirm(conf) => {
+                        let ack = encode_v3_bind_ack(
+                            &self.subkeys,
+                            &self.role_tok,
+                            &srv_nonce,
+                            CNUR_V3_FLAG_PEER_BOUND,
+                            conf.rebind_seq,
+                            &[0_u8; 8],
+                            &[],
+                        )
+                        .unwrap();
+                        let len = ack.len();
+                        self.enqueue_rx(ack, len);
+                    }
+                }
+            }
+            Ok(())
+        }
+        fn poll_readable(&self, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            if !self.rx_queue.lock().unwrap().is_empty() {
+                Poll::Ready(Ok(()))
+            } else {
+                *self.waker.lock().unwrap() = Some(cx.waker().clone());
+                Poll::Pending
+            }
+        }
+        fn poll_writable(&self, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    let role_tok = [0x51_u8; 8];
+    let role_key = [0x61_u8; 32];
+    let obf_key = [0x71_u8; 32];
+    let subkeys = CnurV3RoleSubkeys::derive(&role_key, &role_tok);
+    let relay_addr = SocketAddr::from((Ipv4Addr::new(203, 0, 113, 50), 3479));
+    let io = Arc::new(MockGroSlabIo {
+        local: SocketAddr::from((Ipv4Addr::LOCALHOST, 51234)),
+        relay: relay_addr,
+        role_tok,
+        subkeys: subkeys.clone(),
+        cookie: [0xC4_u8; 24],
+        rx_queue: Mutex::new(VecDeque::new()),
+        waker: Mutex::new(None),
+    });
+
+    let (mux, handle) = SdrRelayMuxSocket::bind(
+        SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+        PacketBufPool::new(),
+        None,
+    )
+    .unwrap();
+    let slot = handle.allocate_relay_slot().unwrap();
+    let mut client = CnurV3UdpRelayClient::spawn(
+        Arc::clone(&io) as Arc<dyn UdpDatagramIo>,
+        CnurV3SessionCredentials {
+            relay_addr,
+            role_token: CnurV3Token::new(role_tok),
+            role_key: CnurV3Key::new(role_key),
+            relay_obf_key: CnurV3ObfKey::new(obf_key),
+            server_open_unix_sec: 1_700_000_000,
+            max_payload_bytes: CNUR_V3_MAX_QUIC_PAYLOAD_BYTES,
+            idle_timeout: Duration::from_secs(60),
+        },
+        CnurV3ClientConfig::default(),
+        slot,
+        None,
+    )
+    .unwrap();
+
+    client
+        .wait_peer_bound(Duration::from_secs(2))
+        .await
+        .expect("CNUR v3 mock bind");
+
+    // Build 3 x 1220B whitened CNUR v3 R2c DATA frames coalesced into one 3660B GRO slab (stride=1220).
+    let p1 = vec![0xA1_u8; CNUR_V3_MAX_QUIC_PAYLOAD_BYTES];
+    let p2 = vec![0xB2_u8; CNUR_V3_MAX_QUIC_PAYLOAD_BYTES];
+    let p3 = vec![0xC3_u8; CNUR_V3_MAX_QUIC_PAYLOAD_BYTES];
+    let f1 = encode_v3_data_frame(&subkeys, CnurV3Direction::R2c, &role_tok, 1, &p1).unwrap();
+    let f2 = encode_v3_data_frame(&subkeys, CnurV3Direction::R2c, &role_tok, 2, &p2).unwrap();
+    let f3 = encode_v3_data_frame(&subkeys, CnurV3Direction::R2c, &role_tok, 3, &p3).unwrap();
+    assert_eq!(f1.len(), 1220);
+    assert_eq!(f2.len(), 1220);
+    assert_eq!(f3.len(), 1220);
+
+    let mut slab = Vec::with_capacity(3 * 1220);
+    slab.extend_from_slice(&f1);
+    slab.extend_from_slice(&f2);
+    slab.extend_from_slice(&f3);
+    io.enqueue_rx(slab, 1220);
+
+    let mut received: Vec<Vec<u8>> = Vec::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    while received.len() < 3 {
+        let mut b0 = [0_u8; 1500];
+        let mut b1 = [0_u8; 1500];
+        let mut b2 = [0_u8; 1500];
+        let mut metas = [quinn::udp::RecvMeta::default(); 3];
+        let n = tokio::time::timeout_at(
+            deadline,
+            std::future::poll_fn(|cx| {
+                let mut slices = [
+                    IoSliceMut::new(&mut b0),
+                    IoSliceMut::new(&mut b1),
+                    IoSliceMut::new(&mut b2),
+                ];
+                mux.poll_recv(cx, &mut slices, &mut metas)
+            }),
+        )
+        .await
+        .expect("timed out waiting for GRO-demuxed CNUR v3 frames")
+        .unwrap();
+        let bufs = [&b0[..], &b1[..], &b2[..]];
+        for i in 0..n {
+            received.push(bufs[i][..metas[i].len].to_vec());
+        }
+    }
+
+    assert_eq!(received.len(), 3, "must demux all 3 GRO segments");
+    assert_eq!(received[0], p1);
+    assert_eq!(received[1], p2);
+    assert_eq!(received[2], p3);
+    client.abort();
+}
